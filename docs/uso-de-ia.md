@@ -1,0 +1,20 @@
+# Uso de IA no desenvolvimento
+
+O case permite o uso de assistentes de IA. Este documento registra como usei a IA, quais decisões tomei e como o resultado foi validado. Ele é atualizado ao longo do projeto.
+
+## Como trabalhei
+
+- **Ferramenta:** Claude Code, como par de programação.
+- **Divisão:** eu defino o problema, o escopo e as decisões técnicas. A IA levanta alternativas, escreve a maior parte do código e rascunha a documentação. Todo diff passa pela minha revisão antes do commit.
+- **Validação:** revisão de código, testes automatizados e avaliação por cenários.
+- **Contexto para o agente de código:** as regras e as convenções do projeto ficam no [AGENTS.md](../AGENTS.md), mantido junto com o código.
+
+## Registro de decisões
+
+As decisões com trade-off técnico também viram ADR. Aqui fica como cada uma foi tomada.
+
+| Data | Decisão | Como chegamos nela |
+|---|---|---|
+| 2026-12-05 | **Tema:** cliente PF com um PIX retido por suspeita na conta de destino, encaminhada do IAI ao gerente ([ADR 0001](adr/0001-tema-pix-retido-e-audiencias.md)) | Comparamos várias opções (renegociação de dívidas, próxima melhor ação na carteira, suitability, golpe em andamento, explicação de crédito). Escolhi o pagamento retido porque ele responde por que o cliente precisa do gerente e não do IAI: falta de informação no app, urgência, medo e julgamento humano |
+| 2026-12-05 | **Ideia central:** o mesmo fato, audiências diferentes | Ao mapear o que o gerente pode ou não dizer nesse cenário (sigilo bancário, dever de não dar ciência), a IA propôs classificar cada dado por audiência. Adotei como eixo da solução porque ela resolve o dilema do gerente, que precisa saber mais do que pode dizer, e transforma uma restrição legal num controle verificável em código, em vez de depender de uma instrução no prompt |
+| 2026-12-05 | **Escopo:** um atendimento de ponta a ponta, com a decisão de manter ou cancelar a transação | O case pede o atendimento de um gerente com um cliente. Para dar profundidade, avaliei um segundo roteiro (a conta da cliente bloqueada) e preferi aprofundar o primeiro com a decisão de manter ou cancelar: ela traz uma ação com consequência sem dobrar o escopo. A conta bloqueada, a fila proativa da carteira e o golpe em andamento ficam como evolução ([escopo](escopo.md)) |
