@@ -1,6 +1,6 @@
 # ADR 0002: Sem banco de dados — sistemas do banco simulados em memória, atrás de interfaces
 
-- **Status:** aceito
+- **Status:** substituído pelo [ADR 0004](0004-sqlite-para-os-sistemas-simulados.md)
 - **Data:** 2026-12-05
 
 ## Contexto
