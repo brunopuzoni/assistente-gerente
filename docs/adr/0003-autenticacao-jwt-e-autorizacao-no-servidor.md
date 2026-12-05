@@ -1,6 +1,6 @@
 # ADR 0003: Autenticação do gerente por JWT e autorização no servidor MCP
 
-- **Status:** aceito
+- **Status:** aceito. O item sobre stdio foi substituído pelo [ADR 0007](0007-stack-do-servidor-mcp.md): o servidor expõe só Streamable HTTP
 - **Data:** 2026-12-05
 
 ## Contexto
