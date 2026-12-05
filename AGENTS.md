@@ -17,7 +17,8 @@ Guia para agentes de código neste repositório. Para humanos, comece pelo [READ
 - **Testes nunca chamam um LLM de verdade.** Use o fake.
 - **Decisão com trade-off vira ADR** em `docs/adr/`, numerado, com contexto, decisão, alternativas e consequências.
 - **Registre a origem das decisões** no [uso de IA](docs/uso-de-ia.md), e atualize o [escopo](docs/escopo.md) quando algo entrar ou sair.
-- **Go simples e idiomático.** Concorrência só quando resolve um problema real, e com comentário dizendo qual.
+- **Comentários dizem o porquê, não o quê.** Um comentário explica uma decisão que o código não deixa óbvia: um limite, uma restrição, um risco evitado. Não narra o que a linha faz.
+- **Cada aplicação tem o próprio AGENTS.md** com as regras da linguagem: [mcp-server/AGENTS.md](mcp-server/AGENTS.md) para o Go.
 
 ## Convenções
 

@@ -7,7 +7,7 @@ O case permite o uso de assistentes de IA. Este documento registra como usei a I
 - **Ferramenta:** Claude Code, como par de programação.
 - **Divisão:** eu defino o problema, o escopo e as decisões técnicas. A IA levanta alternativas, escreve a maior parte do código e rascunha a documentação. Todo diff passa pela minha revisão antes do commit.
 - **Validação:** revisão de código, testes automatizados e avaliação por cenários.
-- **Contexto para o agente de código:** as regras e as convenções do projeto ficam no [AGENTS.md](../AGENTS.md), mantido junto com o código.
+- **Contexto para o agente de código:** as regras gerais do projeto ficam no [AGENTS.md](../AGENTS.md), e cada aplicação tem o próprio, com as regras da linguagem ([servidor em Go](../mcp-server/AGENTS.md)). Entre elas: biblioteca padrão antes de qualquer dependência, e comentários só para o porquê.
 
 ## Registro de decisões
 
