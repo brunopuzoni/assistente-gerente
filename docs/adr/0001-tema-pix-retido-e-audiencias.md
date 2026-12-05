@@ -7,7 +7,7 @@
 
 O case pede uma POC de um agente que apoie o gerente no atendimento a um cliente. O cenário, o problema e o que o agente entrega ficam à nossa escolha. São obrigatórios um servidor MCP em Go, um agente em Python com LLM, fluxos determinísticos e dados fictícios.
 
-O case é do **Inteligência Itubers**, a IA para os funcionários do banco. Para o cliente existe o **IAI** (Inteligência Artificial Itaú), no app. Perguntado sobre o que o gerente pode fazer, o próprio IAI responde que ele ajuda com "orientações sobre produtos, serviços e benefícios", "apoiar decisões" e "indicar os caminhos disponíveis". Ou seja, existe uma classe de atendimento que o próprio canal automático entrega para um humano. A POC deveria mirar exatamente essa classe. Montar um segundo chat do cliente, agora com o gerente no meio, não acrescenta muito.
+O case é do **Inteligência Itubers**, a IA para os funcionários do banco. Para o cliente existe o **IAI** (Inteligência Artificial Itaú), no app. Perguntado sobre o que o gerente pode fazer, o próprio IAI responde que ele ajuda com "orientações sobre produtos, serviços e benefícios", "apoiar decisões" e "indicar os caminhos disponíveis". Sobre conta bloqueada, o IAI responde que "o motivo exato precisa ser confirmado pelo gerente ou em uma agência". Ou seja, existe uma classe de atendimento que o próprio canal automático entrega para um humano. A POC deveria mirar exatamente essa classe. Montar um segundo chat do cliente, agora com o gerente no meio, não acrescenta muito.
 
 Critérios usados para escolher o tema:
 
@@ -23,14 +23,14 @@ Critérios usados para escolher o tema:
 
 **O que o agente entrega ao gerente:**
 
-1. o resumo do handoff: o que a cliente já disse e como ela está;
+1. o resumo do handoff: o que a cliente já disse, como ela está e **o que o app já informou** a ela, para o gerente não contradizer nem repetir como novidade (o atendimento pode acontecer horas ou dias depois, porque o gerente atende em horário comercial);
 2. os fatos do sistema: o status e o prazo da transação, e a situação da conta da cliente;
 3. o contexto que só o gerente pode ver, marcado como "não repassar";
-4. uma fala sugerida que tranquiliza com fatos, sem expor terceiros e sem sugerir contornar a retenção;
+4. uma fala sugerida que tranquiliza com fatos, sem expor terceiros e sem sugerir contornar a retenção, no tom que o banco já usa com o cliente: empatia curta, fatos, próximo passo e ressalvas honestas, sem prometer resultado;
 5. apoio à decisão da cliente de **manter ou cancelar** a transação retida;
 6. as ações possíveis, executadas só depois da aprovação do gerente.
 
-**A decisão de manter ou cancelar.** Depois de entender a situação, a cliente pergunta: "devo cancelar?". O gerente sabe que o destino tem alertas, mas não pode dizer isso nem usar esse dado para empurrar a decisão. O que ele pode fazer é dar uma orientação genérica de segurança, como confirmar o prestador por um canal independente. **Quem decide é a cliente.** Com isso, o atendimento deixa de ser só "explicar e tranquilizar" e passa a ter uma decisão com consequência, que depende exatamente da fronteira entre o que o gerente sabe e o que pode dizer.
+**A decisão de manter ou cancelar.** Depois de entender a situação, a cliente pergunta: "devo cancelar?". O gerente sabe que o destino tem alertas, mas não pode dizer isso nem usar esse dado para empurrar a decisão. O que ele pode fazer é dar uma orientação genérica de segurança, a mesma que o banco já dá publicamente: conferir os dados do recebedor, desconfiar de urgência e de condições vantajosas demais, confirmar o prestador por um canal independente. **Quem decide é a cliente.** Com isso, o atendimento deixa de ser só "explicar e tranquilizar" e passa a ter uma decisão com consequência, que depende exatamente da fronteira entre o que o gerente sabe e o que pode dizer.
 
 **Conceito central:** o mesmo fato tem audiências diferentes. O servidor MCP classifica cada dado (`cliente`, `gerente`, `restrito`), e o agente garante **em código** que a fala sugerida usa só dados `cliente`. Isso materializa duas restrições reais do domínio:
 
@@ -51,7 +51,7 @@ As regras operacionais do cenário (prazos, estados da retenção, motivos) são
 | Próxima melhor ação na carteira (cross-sell) | Vira um "CRM com LLM", e a pressão de meta comercial é justamente a origem clássica da venda inadequada |
 | Recomendação de investimento com suitability | Domínio regulatório traiçoeiro para uma semana, e a parte de conversa fica rasa |
 | Explicar uma negação de crédito com contrafactuais | Tecnicamente interessante, mas o escopo é estreito e a demo é menos forte |
-| Segundo roteiro: a conta da própria cliente bloqueada de forma preventiva depois do pagamento | O caso padrão o autoatendimento do app já resolve, e um segundo roteiro dobraria o escopo. A profundidade veio da decisão de manter ou cancelar, dentro do mesmo roteiro |
+| Segundo roteiro: a conta da própria cliente bloqueada de forma preventiva depois do pagamento | É um caso legítimo de gerente (o app encaminha o desbloqueio de conta a ele), mas um segundo roteiro dobraria o escopo. É a primeira evolução. A profundidade desta entrega vem da decisão de manter ou cancelar, dentro do mesmo roteiro |
 | Golpe em andamento (a cliente prestes a pagar um golpista) | Ótima história, mas pede acompanhar a conversa ao vivo. Fica como evolução, reaproveitando os dados e as tools deste cenário |
 | Cliente PJ pagando fornecedor | O impacto no negócio é forte, mas adiciona entidades e regras sem reforçar a ideia central |
 | Fila proativa da carteira (quem contatar hoje) | Boa perspectiva, mas não é "um atendimento". Fica como evolução, priorizada pelo mesmo núcleo de risco |

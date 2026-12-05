@@ -12,7 +12,9 @@ Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app
 
 - [ ] Servidor MCP em Go com os dados fictícios do caso e a classificação por audiência
 - [ ] Agente em Python com fluxo determinístico em etapas
-- [ ] Fala sugerida só com dados `cliente`, mais um verificador de vazamento em código
+- [ ] Resumo do handoff com o que a cliente disse e o que o app já informou a ela
+- [ ] Fala sugerida só com dados `cliente`, no tom do banco, mais um verificador de vazamento em código
+- [ ] Feedback do gerente (útil / não útil) em cada sugestão, registrado na telemetria
 - [ ] Apoio à decisão de manter ou cancelar a transação retida, com orientação genérica de segurança e sem citar os alertas do destino
 - [ ] Ações com efeito (cancelar a transação retida, registrar o atendimento) com aprovação do gerente e pré-condições validadas no servidor
 - [ ] Máquina de estados da transação no servidor (`retida → liberada | cancelada | devolvida`)
@@ -24,7 +26,7 @@ Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app
 
 | Item | Motivo |
 |---|---|
-| Segundo roteiro: a conta da cliente bloqueada de forma preventiva | O caso padrão o autoatendimento do app já resolve, e um segundo roteiro dobraria o escopo. A profundidade vem da decisão de manter ou cancelar |
+| Segundo roteiro: a conta da cliente bloqueada de forma preventiva | É um caso legítimo de gerente, mas um segundo roteiro dobraria o escopo. É a primeira evolução. A profundidade desta entrega vem da decisão de manter ou cancelar |
 | Acompanhar a conversa ao vivo (golpe em andamento) | Pede streaming de transcrição e outro fluxo. Fica como evolução, reaproveitando as tools |
 | Fila proativa da carteira | Não é "um atendimento", e o case pede o atendimento de um gerente com um cliente |
 | Cliente PJ | Mais entidades e regras sem reforçar a ideia central |
@@ -35,5 +37,5 @@ Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app
 
 - **Golpe em andamento:** a cliente está prestes a pagar um golpista, e o agente acompanha a conversa e sugere perguntas e um protocolo.
 - **Fila proativa:** "três clientes da sua carteira têm pagamentos retidos; ligue antes que eles liguem".
-- **Conta bloqueada:** a cliente teve a própria conta bloqueada de forma preventiva depois de pagar um destino suspeito, e o autoatendimento não resolveu. O gerente verifica a identidade, confirma que ela reconhece o pagamento, descarta coação e solicita o desbloqueio.
+- **Conta bloqueada (primeira evolução):** a cliente teve a própria conta bloqueada de forma preventiva depois de pagar um destino suspeito. O app não informa o motivo e encaminha o desbloqueio ao gerente. O gerente verifica a identidade, confirma que ela reconhece o pagamento, descarta coação e solicita o desbloqueio.
 - **Cliente que recebeu de uma origem suspeita** e teve a própria conta bloqueada de forma cautelar.
