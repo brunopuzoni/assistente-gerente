@@ -2,7 +2,10 @@ module github.com/brunopuzoni/assistente-gerente/mcp-server
 
 go 1.27.3
 
-require github.com/modelcontextprotocol/go-sdk v1.9.0
+require (
+	github.com/golang-jwt/jwt/v5 v5.4.0
+	github.com/modelcontextprotocol/go-sdk v1.9.0
+)
 
 require (
 	github.com/google/jsonschema-go v0.4.3 // indirect
