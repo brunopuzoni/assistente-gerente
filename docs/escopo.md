@@ -1,0 +1,39 @@
+# Escopo
+
+Documento vivo: o que a POC faz, o que ficou de fora de propósito e o que viria depois. Cada item fora do escopo diz o motivo.
+
+## Feito
+
+_Nada ainda. A POC começa pelo tema ([ADR 0001](adr/0001-tema-pix-retido-e-audiencias.md))._
+
+## Planejado para esta entrega
+
+Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app ao gerente.
+
+- [ ] Servidor MCP em Go com os dados fictícios do caso e a classificação por audiência
+- [ ] Agente em Python com fluxo determinístico em etapas
+- [ ] Fala sugerida só com dados `cliente`, mais um verificador de vazamento em código
+- [ ] Apoio à decisão de manter ou cancelar a transação retida, com orientação genérica de segurança e sem citar os alertas do destino
+- [ ] Ações com efeito (cancelar a transação retida, registrar o atendimento) com aprovação do gerente e pré-condições validadas no servidor
+- [ ] Máquina de estados da transação no servidor (`retida → liberada | cancelada | devolvida`)
+- [ ] Testes do fluxo com um LLM fake
+- [ ] Trace por etapa: latência, tokens e custo
+- [ ] Avaliação por cenários: tools chamadas, bloqueios respeitados, nenhum vazamento
+
+## Fora do escopo (e por quê)
+
+| Item | Motivo |
+|---|---|
+| Segundo roteiro: a conta da cliente bloqueada de forma preventiva | O caso padrão o autoatendimento do app já resolve, e um segundo roteiro dobraria o escopo. A profundidade vem da decisão de manter ou cancelar |
+| Acompanhar a conversa ao vivo (golpe em andamento) | Pede streaming de transcrição e outro fluxo. Fica como evolução, reaproveitando as tools |
+| Fila proativa da carteira | Não é "um atendimento", e o case pede o atendimento de um gerente com um cliente |
+| Cliente PJ | Mais entidades e regras sem reforçar a ideia central |
+| Integração real com o app ou com sistemas do banco | A POC usa dados fictícios. O handoff é simulado |
+| Regras reais de antifraude e de retenção | São fictícias e inspiradas no PIX, sem descrever nenhuma instituição |
+
+## Ideias futuras
+
+- **Golpe em andamento:** a cliente está prestes a pagar um golpista, e o agente acompanha a conversa e sugere perguntas e um protocolo.
+- **Fila proativa:** "três clientes da sua carteira têm pagamentos retidos; ligue antes que eles liguem".
+- **Conta bloqueada:** a cliente teve a própria conta bloqueada de forma preventiva depois de pagar um destino suspeito, e o autoatendimento não resolveu. O gerente verifica a identidade, confirma que ela reconhece o pagamento, descarta coação e solicita o desbloqueio.
+- **Cliente que recebeu de uma origem suspeita** e teve a própria conta bloqueada de forma cautelar.
