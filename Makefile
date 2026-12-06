@@ -2,12 +2,18 @@
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: help mcp-run mcp-test mcp-lint
+# Chaves e token de desenvolvimento ficam fora do git, em .dev/.
+DEV_DIR := $(CURDIR)/.dev
+MCP_JWT_PUBLIC_KEY ?= $(DEV_DIR)/jwt.pub
+export MCP_JWT_PUBLIC_KEY
+SUB ?= G001
+
+.PHONY: help mcp-run mcp-test mcp-lint dev-keys dev-token
 
 help: ## Lista os alvos
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
-mcp-run: ## Sobe o servidor MCP (porta 8080, ou MCP_ADDR)
+mcp-run: ## Sobe o servidor MCP (porta 8080, ou MCP_ADDR; precisa de make dev-keys)
 	cd mcp-server && go run -ldflags "-X main.version=$(VERSION)" ./cmd/mcp-server
 
 mcp-test: ## Roda os testes do servidor MCP, com o detector de corrida
@@ -15,3 +21,9 @@ mcp-test: ## Roda os testes do servidor MCP, com o detector de corrida
 
 mcp-lint: ## Confere a formatação e roda o go vet
 	cd mcp-server && test -z "$$(gofmt -l .)" && go vet ./...
+
+dev-keys: ## Gera o par de chaves Ed25519 em .dev/ (não sobrescreve)
+	cd mcp-server && go run ./cmd/devtoken keygen -out $(DEV_DIR)
+
+dev-token: ## Emite o token de um gerente (SUB=G001), só para desenvolvimento
+	@cd mcp-server && go run ./cmd/devtoken token -key $(DEV_DIR)/jwt.key -sub $(SUB)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -40,7 +41,7 @@ func run(logger *slog.Logger) error {
 	}
 	pemBytes, err := os.ReadFile(*pubKeyPath)
 	if err != nil {
-		return err
+		return fmt.Errorf("ler chave pública (em desenvolvimento, gere com make dev-keys): %w", err)
 	}
 	pub, err := auth.ParsePublicKey(pemBytes)
 	if err != nil {
