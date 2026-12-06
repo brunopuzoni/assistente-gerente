@@ -43,12 +43,13 @@ type Store interface {
 	RecentPayments(ctx context.Context, managerID string, customerID domain.CustomerID, limit int) ([]store.Payment, error)
 }
 
-// NewServer monta o servidor MCP com as tools.
+// NewServer monta o servidor MCP com as tools e o log por chamada.
 func NewServer(logger *slog.Logger, st Store, version string) (*mcp.Server, error) {
 	s := mcp.NewServer(
 		&mcp.Implementation{Name: ServerName, Version: version},
 		&mcp.ServerOptions{Logger: logger, Instructions: instructions},
 	)
+	s.AddReceivingMiddleware(logCalls(logger, version))
 	if err := registerTools(s, handlers{store: st, logger: logger}); err != nil {
 		return nil, err
 	}
@@ -121,4 +122,38 @@ func toolError(ctx context.Context, logger *slog.Logger, tool string, err error)
 	}
 	logger.ErrorContext(ctx, "falha na tool", "tool", tool, "err", err)
 	return errInternal
+}
+
+// logCalls grava uma linha por chamada de tool. Fica num middleware, e não em
+// cada handler, para que nenhuma tool nova fique sem log.
+func logCalls(logger *slog.Logger, version string) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			call, ok := req.(*mcp.CallToolRequest)
+			if !ok {
+				return next(ctx, method, req)
+			}
+			start := time.Now()
+			res, err := next(ctx, method, req)
+
+			sub := ""
+			if extra := req.GetExtra(); extra != nil && extra.TokenInfo != nil {
+				sub = extra.TokenInfo.UserID
+			}
+			outcome := "ok"
+			if err != nil {
+				outcome = "error"
+			} else if r, ok := res.(*mcp.CallToolResult); ok && r.IsError {
+				outcome = "tool_error"
+			}
+			logger.InfoContext(ctx, "tool chamada",
+				"tool", call.Params.Name,
+				"sub", sub,
+				"duration_ms", time.Since(start).Milliseconds(),
+				"outcome", outcome,
+				"version", version,
+			)
+			return res, err
+		}
+	}
 }
