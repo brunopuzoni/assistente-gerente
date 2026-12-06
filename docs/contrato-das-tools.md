@@ -6,7 +6,7 @@ O que o servidor expõe ao agente: a entrada e a saída exatas de cada tool, as 
 
 - **Identidade:** toda tool lê o gerente do token (`sub`). Não existe parâmetro de gerente.
 - **Carteira:** um caso, cliente ou transação fora da carteira recebe a mesma resposta de um inexistente ([ADR 0003](adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)). A carteira é conferida antes de qualquer outra regra, para que nenhum resultado revele a existência de um dado de outra carteira.
-- **Audiência na estrutura da resposta** ([ADR 0001](adr/0001-tema-pix-retido-e-audiencias.md)). Todo recurso devolvido por uma tool de leitura tem três partes:
+- **Audiência na estrutura da resposta** ([ADR 0001](adr/0001-tema-pix-retido-e-audiencias.md), [ADR 0008](adr/0008-audiencia-na-estrutura-da-resposta.md)). Todo recurso devolvido por uma tool de leitura tem três partes:
   - `id`: o identificador opaco do recurso, sem informação de negócio, tratado como `gerente`. É o que o agente usa para encadear chamadas;
   - `for_customer`: o que pode ser dito à cliente (audiência `cliente`);
   - `for_manager`: o que só o gerente vê (audiência `gerente`).
@@ -107,7 +107,7 @@ O servidor traduz o status para a cliente. O agente não redige essa tradução:
 | `cancelled` | Cancelada |
 | `returned` | Devolvida |
 
-Ficam no servidor (`restrito`): os alertas da conta de destino e a comunicação a autoridades.
+**O restrito é a fonte, não o destino.** Os alertas da conta de destino (por exemplo, conta aberta há poucos dias, contestações recentes) e a comunicação de operação suspeita são `restrito` e ficam no servidor. O servidor deriva deles, em código, o que cada audiência vê: o `hold_reason` diz ao gerente que há alertas no destino, sem dizer quais, e o `status_label` diz à cliente que a transação está em análise. O gerente sabe que há risco, o que basta para orientar com cuidado, e não conhece o detalhe que não pode deixar escapar ([ADR 0001](adr/0001-tema-pix-retido-e-audiencias.md)).
 
 Exemplo:
 
