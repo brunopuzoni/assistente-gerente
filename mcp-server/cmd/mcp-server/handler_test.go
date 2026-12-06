@@ -14,6 +14,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/auth"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/tools"
 )
 
 // testServer sobe o handler com um verificador de verdade e devolve a chave
@@ -32,7 +33,13 @@ func testServer(t *testing.T) (*httptest.Server, ed25519.PrivateKey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ts := httptest.NewServer(newHandler(slog.New(slog.DiscardHandler), v.Verify))
+	logger := slog.New(slog.DiscardHandler)
+	// O handshake e a listagem de tools não leem dados, então o store fica vazio.
+	server, err := tools.NewServer(logger, nil, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(newHandler(logger, v.Verify, server))
 	t.Cleanup(ts.Close)
 	return ts, priv
 }
@@ -140,8 +147,8 @@ func TestMCPHandshakeWithToken(t *testing.T) {
 	}
 	defer func() { _ = session.Close() }()
 
-	if got := session.InitializeResult().ServerInfo.Name; got != serverName {
-		t.Errorf("nome do servidor = %q, quero %q", got, serverName)
+	if got := session.InitializeResult().ServerInfo.Name; got != tools.ServerName {
+		t.Errorf("nome do servidor = %q, quero %q", got, tools.ServerName)
 	}
 	if _, err := session.ListTools(t.Context(), nil); err != nil {
 		t.Errorf("listar tools: %v", err)

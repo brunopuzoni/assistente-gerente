@@ -5,7 +5,7 @@ Regras específicas do servidor. As regras gerais do projeto estão no [AGENTS.m
 ## Dependências
 
 - **Biblioteca padrão primeiro.** Uma dependência nova só entra quando a biblioteca padrão não resolve e escrever à mão seria um risco ou um desperdício. A justificativa vai para um ADR.
-- Dependências diretas hoje: o SDK de MCP, o `golang-jwt` e o driver `modernc.org/sqlite`. Nada de roteador, framework de logging, `viper` ou `testify`.
+- Dependências diretas hoje: o SDK de MCP, o `golang-jwt`, o driver `modernc.org/sqlite` e o `jsonschema-go`, a biblioteca de schemas que o próprio SDK usa, importada para acrescentar as restrições do contrato aos schemas das tools. Nada de roteador, framework de logging, `viper` ou `testify`.
 
 ## Código
 

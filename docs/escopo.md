@@ -7,6 +7,9 @@ Documento vivo: o que a POC faz, o que ficou de fora de propósito e o que viria
 - **Servidor MCP em Go:** Streamable HTTP sem estado, `/healthz`, logs em JSON e desligamento gracioso ([ADR 0007](adr/0007-stack-do-servidor-mcp.md)).
 - **Autenticação do gerente:** JWT Ed25519 validado no servidor (algoritmo fixo, `iss`, `aud`, `exp` de no máximo 1 hora, `sub` e papel), Bearer token obrigatório no `/mcp` e emissor de tokens de desenvolvimento ([ADR 0003](adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)). O servidor não sobe sem a chave pública.
 - **CI no GitHub Actions:** `gofmt`, `go vet`, `golangci-lint` e testes com o detector de corrida em todo PR e em todo push no `main`.
+- **Sistemas simulados em SQLite:** migrações embutidas no binário, seed do caso da demo com datas relativas ao relógio e `make db-reset` ([ADR 0004](adr/0004-sqlite-para-os-sistemas-simulados.md)).
+- **Contrato das tools** antes do código, com a audiência na estrutura da resposta ([contrato](contrato-das-tools.md), [ADR 0008](adr/0008-audiencia-na-estrutura-da-resposta.md)).
+- **Tools de leitura** (`get_handoff`, `get_customer`, `get_payment`, `list_recent_payments`): carteira conferida em toda consulta, seções `for_customer` e `for_manager`, schemas com as restrições do contrato e uma linha de log por chamada. Testes provam que nenhum dado restrito sai e que um id de outra carteira responde igual a um inexistente.
 
 ## Planejado para esta entrega
 

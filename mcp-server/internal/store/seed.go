@@ -103,8 +103,3 @@ func Seed(ctx context.Context, db *sql.DB, clk clock.Clock) error {
 	}
 	return tx.Commit()
 }
-
-// formatTime é o único formato de data gravado no banco.
-func formatTime(t time.Time) string {
-	return t.UTC().Format(time.RFC3339)
-}
