@@ -79,8 +79,8 @@ func keygen(args []string, stdout io.Writer) error {
 	if err := writePEM(pubPath, "PUBLIC KEY", pubDER, 0o644); err != nil {
 		return err
 	}
-	fmt.Fprintf(stdout, "chave privada: %s\nchave pública: %s\n", privPath, pubPath)
-	return nil
+	_, err = fmt.Fprintf(stdout, "chave privada: %s\nchave pública: %s\n", privPath, pubPath)
+	return err
 }
 
 // writePEM não sobrescreve: trocar a chave sem querer invalida todos os
@@ -91,8 +91,7 @@ func writePEM(path, blockType string, der []byte, perm os.FileMode) error {
 		return err
 	}
 	if err := pem.Encode(f, &pem.Block{Type: blockType, Bytes: der}); err != nil {
-		f.Close()
-		return err
+		return errors.Join(err, f.Close())
 	}
 	return f.Close()
 }
@@ -134,6 +133,6 @@ func token(args []string, stdout io.Writer, now func() time.Time) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(stdout, signed)
-	return nil
+	_, err = fmt.Fprintln(stdout, signed)
+	return err
 }

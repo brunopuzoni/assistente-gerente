@@ -19,8 +19,8 @@ mcp-run: ## Sobe o servidor MCP (porta 8080, ou MCP_ADDR; precisa de make dev-ke
 mcp-test: ## Roda os testes do servidor MCP, com o detector de corrida
 	cd mcp-server && go test -race ./...
 
-mcp-lint: ## Confere a formatação e roda o go vet
-	cd mcp-server && test -z "$$(gofmt -l .)" && go vet ./...
+mcp-lint: ## Confere a formatação e roda o go vet e o golangci-lint, como a CI
+	cd mcp-server && test -z "$$(gofmt -l .)" && go vet ./... && golangci-lint run ./...
 
 dev-keys: ## Gera o par de chaves Ed25519 em .dev/ (não sobrescreve)
 	cd mcp-server && go run ./cmd/devtoken keygen -out $(DEV_DIR)
