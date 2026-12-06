@@ -36,6 +36,18 @@ O agente usa tudo o que o gerente pode ver para montar o contexto, mas redige a 
 
 O detalhamento entra nos ADRs conforme o código for chegando.
 
+## Como rodar
+
+Requer Go 1.27. Rode `make` para ver todos os alvos.
+
+```bash
+make dev-keys                     # par de chaves Ed25519 em .dev/ (uma vez)
+make mcp-run                      # servidor MCP em http://localhost:8080/mcp
+export MCP_TOKEN=$(make dev-token SUB=G001)
+```
+
+O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 30 minutos e é emitido pelo `devtoken`, um emissor **só para desenvolvimento** que faz o papel do provedor de identidade ([ADR 0003](docs/adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)).
+
 ## Documentação
 
 - [Decisões de arquitetura (ADRs)](docs/adr/)

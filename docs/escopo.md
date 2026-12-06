@@ -4,7 +4,8 @@ Documento vivo: o que a POC faz, o que ficou de fora de propósito e o que viria
 
 ## Feito
 
-_Nada ainda. A POC começa pelo tema ([ADR 0001](adr/0001-tema-pix-retido-e-audiencias.md))._
+- **Servidor MCP em Go:** Streamable HTTP sem estado, `/healthz`, logs em JSON e desligamento gracioso ([ADR 0007](adr/0007-stack-do-servidor-mcp.md)).
+- **Autenticação do gerente:** JWT Ed25519 validado no servidor (algoritmo fixo, `iss`, `aud`, `exp` de no máximo 1 hora, `sub` e papel), Bearer token obrigatório no `/mcp` e emissor de tokens de desenvolvimento ([ADR 0003](adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)). O servidor não sobe sem a chave pública.
 
 ## Planejado para esta entrega
 
