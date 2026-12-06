@@ -5,10 +5,12 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/url"
 	"strings"
+	"time"
 
 	// Registra o driver "sqlite" (Go puro, sem CGO).
 	_ "modernc.org/sqlite"
@@ -16,6 +18,21 @@ import (
 
 // Memory abre um banco em memória, novo a cada Open. Serve para os testes.
 const Memory = ":memory:"
+
+// ErrNotFound vale tanto para o que não existe quanto para o que está fora da
+// carteira do gerente: quem chama não consegue distinguir os dois casos.
+var ErrNotFound = errors.New("não encontrado")
+
+// Store lê os sistemas simulados. Toda leitura recebe o gerente e só devolve o
+// que está na carteira dele.
+type Store struct {
+	db *sql.DB
+}
+
+// New cria um Store sobre um banco já aberto com Open.
+func New(db *sql.DB) *Store {
+	return &Store{db: db}
+}
 
 //go:embed migrations/*.sql
 var migrations embed.FS
@@ -106,4 +123,26 @@ func applyMigration(ctx context.Context, db *sql.DB, version string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// notFound troca sql.ErrNoRows por ErrNotFound e dá contexto às outras falhas.
+func notFound(what string, err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return ErrNotFound
+	}
+	return fmt.Errorf("buscar %s: %w", what, err)
+}
+
+// formatTime é o único formato de data gravado no banco.
+func formatTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339)
+}
+
+// parseTime lê o formato gravado por formatTime.
+func parseTime(s string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("data inválida no banco %q: %w", s, err)
+	}
+	return t, nil
 }
