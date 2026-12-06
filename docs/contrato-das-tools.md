@@ -1,0 +1,240 @@
+# Contrato das tools do servidor MCP
+
+O que o servidor expõe ao agente: a entrada e a saída exatas de cada tool, as regras que ela aplica e os resultados possíveis. Vale antes do código. As structs Go seguem este contrato, e o `inputSchema` e o `outputSchema` publicados são derivados delas ([ADR 0007](adr/0007-stack-do-servidor-mcp.md)).
+
+## Regras que valem para todas
+
+- **Identidade:** toda tool lê o gerente do token (`sub`). Não existe parâmetro de gerente.
+- **Carteira:** um caso, cliente ou transação fora da carteira recebe a mesma resposta de um inexistente ([ADR 0003](adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)). A carteira é conferida antes de qualquer outra regra, para que nenhum resultado revele a existência de um dado de outra carteira.
+- **Audiência na estrutura da resposta** ([ADR 0001](adr/0001-tema-pix-retido-e-audiencias.md)). Todo recurso devolvido por uma tool de leitura tem três partes:
+  - `id`: o identificador opaco do recurso, sem informação de negócio, tratado como `gerente`. É o que o agente usa para encadear chamadas;
+  - `for_customer`: o que pode ser dito à cliente (audiência `cliente`);
+  - `for_manager`: o que só o gerente vê (audiência `gerente`).
+
+  Não há seção para `restrito`: as structs de saída não têm onde colocar esse dado, então ele não sai do servidor por construção. Um campo novo precisa entrar numa das duas seções, ou seja, não existe dado de negócio sem classificação na resposta. O `for_manager` só é montado para o papel `gerente`, o único aceito hoje.
+- **O mesmo fato, audiências diferentes.** Um fato pode aparecer nas duas seções com redações diferentes. O status da transação é "Em análise" em `for_customer` e `held`, com o motivo da retenção, em `for_manager`. O detalhe dos alertas é `restrito` e fica no banco.
+- **Uso no agente:** a fala sugerida é redigida só com as seções `for_customer`. As seções `for_manager` vão para o briefing e são a referência do verificador de vazamento.
+- **Resultado de negócio não é erro.** "A transação já foi liberada" volta como resultado estruturado, com o estado atual. Erro da tool (`isError`) fica para entrada inválida, recurso não encontrado e falha de verdade.
+- **Nomes** de tools, campos e valores de enum em inglês, como os identificadores do código. Descrições das tools, `instructions` do servidor e textos em português.
+- **`instructions` do servidor:** explicam as duas seções e que `for_manager` nunca vai para a cliente. As descrições das tools repetem essa regra, porque nem todo cliente repassa as `instructions` ao modelo.
+
+## Tipos comuns
+
+| Tipo | Formato | Exemplo |
+|---|---|---|
+| `CaseID`, `CustomerID`, `PaymentID` | string com prefixo `case_`, `cus_` e `pay_`, seguido de 1 a 32 letras ou dígitos | `"pay_01"` |
+| `IdempotencyKey` | UUID em texto | `"7f9c2b1e-5d4a-4c3e-9b8f-1a2b3c4d5e6f"` |
+| `DateTime` | RFC 3339, com fuso | `"2026-12-05T14:00:00-03:00"` |
+| `Date` | `AAAA-MM-DD` | `"2014-03-10"` |
+| `Cents` | inteiro ≥ 0, valor em centavos, sem ponto flutuante | `350000` (R$ 3.500,00) |
+| `PaymentStatus` | `held` (retida), `released` (liberada), `cancelled` (cancelada), `returned` (devolvida) | `"held"` |
+
+Todos os campos são obrigatórios, salvo quando a tabela diz "opcional". Um campo opcional ausente é omitido, nunca enviado como `null`.
+
+As restrições (prefixo, tamanho, faixa, enum) entram no schema publicado. A inferência das structs dá só o tipo, a obrigatoriedade e a descrição, e as restrições são acrescentadas ao schema inferido. Assim, o SDK rejeita a entrada inválida antes do handler e também confere a saída: o servidor não consegue devolver um status fora do enum.
+
+## Tools de leitura
+
+Annotations: `readOnlyHint: true`, `openWorldHint: false`. Ficam disponíveis no passo com autonomia limitada ([ADR 0005](adr/0005-agente-com-langgraph-sem-langchain.md)).
+
+### `get_handoff`
+
+O caso encaminhado pelo app: a conversa da cliente com o app e os ids para seguir.
+
+**De onde vem o caso.** Quando a cliente pede o gerente, o app abre um caso no sistema de atendimento, com a conversa anexada. O `case_id` nasce aí, antes do agente. O caso entra na fila do gerente, e o agente começa quando o gerente abre o caso: o `case_id` é passado na partida do agente (argumento do CLI ou link na UI), e o agente o adota como `thread_id`. Abrir o mesmo caso de novo retoma o mesmo checkpoint.
+
+Na POC, o sistema de atendimento é simulado no SQLite do servidor (os casos e as mensagens de cada caso). O seed cria um caso com id fixo (`case_01`) e uma conversa fictícia, com horários relativos ao `Clock`. Em produção, a tool chamaria a API do sistema de casos, atrás da mesma interface do `store` ([ADR 0004](adr/0004-sqlite-para-os-sistemas-simulados.md)). Listar os casos abertos do gerente seria a fila da carteira, que está fora do escopo, por isso não há tool para isso.
+
+**Entrada**
+
+| Campo | Tipo |
+|---|---|
+| `case_id` | `CaseID` |
+
+**Saída**
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `id` | `CaseID` | |
+| `for_customer.messages` | lista, em ordem cronológica | a conversa com o app |
+| `for_customer.messages[].author` | `customer` ou `app` | quem escreveu |
+| `for_customer.messages[].sent_at` | `DateTime` | |
+| `for_customer.messages[].text` | string | |
+| `for_manager.status` | `open` ou `closed` | |
+| `for_manager.opened_at` | `DateTime` | quando o app encaminhou o caso |
+| `for_manager.customer_id` | `CustomerID` | |
+| `for_manager.payment_id` | `PaymentID` | a transação que motivou o caso |
+
+A conversa é audiência `cliente` porque a cliente escreveu ou leu cada mensagem. Ela é texto da cliente e entra no prompt como dado, delimitado, nunca como instrução: é o vetor de prompt injection do cenário e vira caso de teste do verificador.
+
+### `get_customer`
+
+**Entrada:** `customer_id` (`CustomerID`).
+
+**Saída**
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `id` | `CustomerID` | |
+| `for_customer.name` | string | nome completo |
+| `for_customer.account_status` | `active` ou `blocked` | situação da conta |
+| `for_manager.segment` | string | segmento de relacionamento |
+| `for_manager.customer_since` | `Date` | |
+
+### `get_payment`
+
+**Entrada:** `payment_id` (`PaymentID`).
+
+**Saída**
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `id` | `PaymentID` | |
+| `for_customer.amount_cents` | `Cents` | |
+| `for_customer.recipient_name` | string | o recebedor como apareceu à cliente no comprovante |
+| `for_customer.paid_at` | `DateTime` | quando a cliente fez o PIX |
+| `for_customer.status_label` | string | o status na redação para a cliente (tabela abaixo) |
+| `for_customer.review_deadline` | `DateTime`, opcional | prazo da análise. Só com `status` = `held` |
+| `for_manager.status` | `PaymentStatus` | |
+| `for_manager.hold_reason` | string, opcional | motivo da retenção, na redação para o gerente. Só com `status` = `held` |
+
+O servidor traduz o status para a cliente. O agente não redige essa tradução:
+
+| `status` | `status_label` |
+|---|---|
+| `held` | Em análise |
+| `released` | Concluída |
+| `cancelled` | Cancelada |
+| `returned` | Devolvida |
+
+Ficam no servidor (`restrito`): os alertas da conta de destino e a comunicação a autoridades.
+
+Exemplo:
+
+```json
+{
+  "id": "pay_01",
+  "for_customer": {
+    "amount_cents": 350000,
+    "recipient_name": "Reformas Silva",
+    "paid_at": "2026-12-05T14:00:00-03:00",
+    "status_label": "Em análise",
+    "review_deadline": "2026-12-08T14:00:00-03:00"
+  },
+  "for_manager": {
+    "status": "held",
+    "hold_reason": "Alertas registrados na conta de destino"
+  }
+}
+```
+
+### `list_recent_payments`
+
+As transações mais recentes da cliente, para perguntas sobre a conta.
+
+**Entrada**
+
+| Campo | Tipo |
+|---|---|
+| `customer_id` | `CustomerID` |
+| `limit` | inteiro de 1 a 10, opcional, padrão 5 |
+
+**Saída**
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `customer_id` | `CustomerID` | |
+| `payments` | lista da saída de `get_payment` | da mais recente para a mais antiga, pelo `paid_at` |
+
+## Tools com efeito
+
+Nunca ficam disponíveis ao LLM. O agente só as chama no nó de ação, depois da aprovação do gerente ([ADR 0005](adr/0005-agente-com-langgraph-sem-langchain.md)). Annotations: `readOnlyHint: false`, `openWorldHint: false`.
+
+**Idempotência** ([ADR 0004](adr/0004-sqlite-para-os-sistemas-simulados.md)):
+
+- a chave nasce com a proposta da ação e fica no estado do grafo, antes da pausa. O nó de ação só a lê, então, se ele rodar de novo, repete a mesma chave;
+- o servidor grava a chave numa coluna `UNIQUE`, junto com o gerente, a entrada e o resultado, na mesma transação do banco que aplica o efeito;
+- a repetição com a mesma chave, o mesmo gerente e a mesma entrada devolve o resultado da primeira execução, com `replayed: true`. A busca pela chave vem antes das pré-condições: repetir um cancelamento bem-sucedido devolve `cancelled`, e não `not_held`;
+- a mesma chave com outra entrada, ou de outro gerente, é erro.
+
+### `cancel_held_payment`
+
+Annotations: `destructiveHint: true`, `idempotentHint: true`.
+
+**Entrada**
+
+| Campo | Tipo |
+|---|---|
+| `case_id` | `CaseID` |
+| `payment_id` | `PaymentID` |
+| `idempotency_key` | `IdempotencyKey` |
+
+**Pré-condições, validadas pelo servidor, nesta ordem**
+
+1. O caso e a transação existem e são da carteira do gerente. Senão, erro "não encontrado".
+2. O caso está aberto. Senão, `case_closed`.
+3. A transação é a do caso, paga pela cliente do caso. Senão, `not_in_case`. É assim que o servidor confere a titularidade: existe um atendimento aberto com a titular sobre este pagamento.
+4. O valor está dentro da alçada do gerente. Senão, `over_limit`.
+5. A transação está `held` **no instante da escrita**: `UPDATE ... WHERE id = ? AND status = 'held'`. Se nenhuma linha muda, `not_held`.
+
+**Saída**
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `outcome` | `cancelled`, `not_held`, `over_limit`, `case_closed` ou `not_in_case` | |
+| `current_status` | `PaymentStatus` | o estado da transação depois da chamada. Com `not_held`, é o estado real (por exemplo, `released` se o antifraude liberou) |
+| `replayed` | booleano | `true` quando é a repetição de uma chave já usada |
+
+### `record_case`
+
+Registra o desfecho e encerra o caso. Annotations: `destructiveHint: false`, `idempotentHint: true`.
+
+**Entrada**
+
+| Campo | Tipo |
+|---|---|
+| `case_id` | `CaseID` |
+| `outcome` | `payment_kept`, `payment_cancelled` ou `no_decision` |
+| `notes` | string de 1 a 2.000 caracteres, audiência `gerente` |
+| `idempotency_key` | `IdempotencyKey` |
+
+**Pré-condição:** o caso existe e é da carteira do gerente. Senão, erro "não encontrado".
+
+**Saída**
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `outcome` | `recorded` ou `case_closed` | `case_closed` quando o caso já estava encerrado |
+| `replayed` | booleano | |
+
+Depois do registro, `cancel_held_payment` nesse caso devolve `case_closed`.
+
+## Erros
+
+O texto de um erro da tool chega ao cliente MCP e, no passo com autonomia, ao LLM. Por isso ele nunca carrega detalhe interno.
+
+| Situação | Resposta |
+|---|---|
+| Sem token ou token inválido | HTTP 401, do middleware, antes de qualquer tool |
+| Entrada fora do schema | erro da tool, gerado pelo SDK antes do handler |
+| Caso, cliente ou transação inexistente ou fora da carteira | erro da tool com o mesmo texto: "não encontrado" |
+| Mesma `idempotency_key` com outra entrada ou de outro gerente | erro da tool |
+| Falha do banco | erro da tool com texto genérico. O detalhe vai para o log |
+
+## Auditoria e telemetria
+
+- Toda chamada gera uma linha de log: `tool`, `sub`, `duration_ms`, `outcome` e a versão do servidor. Argumentos de texto livre (`notes`) entram só pelo tamanho.
+- As tools com efeito também gravam na tabela de auditoria (append-only): quem, o quê, quando, a chave de idempotência e o resultado, inclusive as recusas (`not_held`, `over_limit` etc.).
+
+## Como o contrato é testado
+
+- Cada tool, com um cliente MCP real e SQLite em memória ([ADR 0007](adr/0007-stack-do-servidor-mcp.md)).
+- **Nenhum dado `restrito` sai:** o seed tem valores-sentinela nos campos restritos, e um teste chama todas as tools de leitura e confere que nenhuma resposta os contém.
+- **Carteira:** um gerente de outra carteira recebe a mesma resposta que recebe para um id inexistente.
+- **Estado e repetição:** cancelar depois que o antifraude liberou devolve `not_held`. Repetir a mesma chave devolve o primeiro resultado, e a transação muda uma vez só.
+
+## Fora deste contrato
+
+- **Simular o antifraude liberando a transação** é um comando de desenvolvimento (`cmd/devdb`), não uma tool. O agente nunca deveria conseguir liberar uma transação.
+- **A orientação genérica de segurança** é um texto-base fixo no agente, adaptado pelo LLM. Não depende de dado do servidor.
+- **O feedback do gerente (útil / não útil)** é telemetria do agente, não uma tool.
