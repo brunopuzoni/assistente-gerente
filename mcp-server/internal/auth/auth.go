@@ -42,6 +42,19 @@ type Config struct {
 	Logger *slog.Logger
 }
 
+// ParsePublicKey lê uma chave pública Ed25519 em PEM (PKIX).
+func ParsePublicKey(pemBytes []byte) (ed25519.PublicKey, error) {
+	key, err := jwt.ParseEdPublicKeyFromPEM(pemBytes)
+	if err != nil {
+		return nil, fmt.Errorf("ler chave pública: %w", err)
+	}
+	pub, ok := key.(ed25519.PublicKey)
+	if !ok {
+		return nil, fmt.Errorf("chave pública não é Ed25519: %T", key)
+	}
+	return pub, nil
+}
+
 // Verifier valida tokens EdDSA emitidos para este servidor.
 type Verifier struct {
 	key    ed25519.PublicKey
