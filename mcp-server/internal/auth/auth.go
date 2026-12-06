@@ -12,6 +12,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
+
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/clock"
 )
 
 // Valores padrão do emissor de desenvolvimento (cmd/devtoken).
@@ -37,8 +39,8 @@ type Config struct {
 	PublicKey ed25519.PublicKey
 	Issuer    string
 	Audience  string
-	// Now é o relógio usado na validação. Nil usa time.Now.
-	Now    func() time.Time
+	// Clock é o relógio usado na validação. Nil usa o relógio real.
+	Clock  clock.Clock
 	Logger *slog.Logger
 }
 
@@ -59,7 +61,7 @@ func ParsePublicKey(pemBytes []byte) (ed25519.PublicKey, error) {
 type Verifier struct {
 	key    ed25519.PublicKey
 	parser *jwt.Parser
-	now    func() time.Time
+	clock  clock.Clock
 	logger *slog.Logger
 }
 
@@ -71,9 +73,9 @@ func NewVerifier(cfg Config) (*Verifier, error) {
 	if cfg.Issuer == "" || cfg.Audience == "" {
 		return nil, errors.New("issuer e audience são obrigatórios")
 	}
-	now := cfg.Now
-	if now == nil {
-		now = time.Now
+	clk := cfg.Clock
+	if clk == nil {
+		clk = clock.System{}
 	}
 	logger := cfg.Logger
 	if logger == nil {
@@ -89,9 +91,9 @@ func NewVerifier(cfg Config) (*Verifier, error) {
 			jwt.WithAudience(cfg.Audience),
 			jwt.WithExpirationRequired(),
 			jwt.WithIssuedAt(),
-			jwt.WithTimeFunc(now),
+			jwt.WithTimeFunc(clk.Now),
 		),
-		now:    now,
+		clock:  clk,
 		logger: logger,
 	}, nil
 }
@@ -126,7 +128,7 @@ func (v *Verifier) parse(token string) (*Claims, error) {
 	}
 	// Um token de longa duração vazado vale por muito tempo. Medir a partir de
 	// agora, e não do iat, também barra um iat forjado no passado.
-	if c.ExpiresAt.Sub(v.now()) > MaxTTL {
+	if c.ExpiresAt.Sub(v.clock.Now()) > MaxTTL {
 		return nil, fmt.Errorf("validade acima de %s", MaxTTL)
 	}
 	return &c, nil

@@ -9,15 +9,15 @@ import (
 	"time"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/auth"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/clock"
 )
 
 // O token emitido precisa passar pelo mesmo verificador do servidor.
 func TestKeygenAndToken(t *testing.T) {
 	dir := t.TempDir()
-	now := time.Date(2026, 12, 11, 14, 30, 0, 0, time.UTC)
-	clock := func() time.Time { return now }
+	clk := clock.Fixed{T: time.Date(2026, 12, 11, 14, 30, 0, 0, time.UTC)}
 
-	if err := run([]string{"keygen", "-out", dir}, &bytes.Buffer{}, clock); err != nil {
+	if err := run([]string{"keygen", "-out", dir}, &bytes.Buffer{}, clk); err != nil {
 		t.Fatalf("keygen: %v", err)
 	}
 
@@ -30,7 +30,7 @@ func TestKeygenAndToken(t *testing.T) {
 	}
 
 	var out bytes.Buffer
-	if err := run([]string{"token", "-key", filepath.Join(dir, "jwt.key"), "-sub", "G001"}, &out, clock); err != nil {
+	if err := run([]string{"token", "-key", filepath.Join(dir, "jwt.key"), "-sub", "G001"}, &out, clk); err != nil {
 		t.Fatalf("token: %v", err)
 	}
 
@@ -46,7 +46,7 @@ func TestKeygenAndToken(t *testing.T) {
 		PublicKey: pub,
 		Issuer:    auth.DefaultIssuer,
 		Audience:  auth.DefaultAudience,
-		Now:       clock,
+		Clock:     clk,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -63,16 +63,16 @@ func TestKeygenAndToken(t *testing.T) {
 func TestKeygenDoesNotOverwrite(t *testing.T) {
 	dir := t.TempDir()
 	args := []string{"keygen", "-out", dir}
-	if err := run(args, &bytes.Buffer{}, time.Now); err != nil {
+	if err := run(args, &bytes.Buffer{}, clock.System{}); err != nil {
 		t.Fatal(err)
 	}
-	if err := run(args, &bytes.Buffer{}, time.Now); err == nil {
+	if err := run(args, &bytes.Buffer{}, clock.System{}); err == nil {
 		t.Fatal("segundo keygen sobrescreveu as chaves")
 	}
 }
 
 func TestTokenRequiresSub(t *testing.T) {
-	if err := run([]string{"token"}, &bytes.Buffer{}, time.Now); err == nil {
+	if err := run([]string{"token"}, &bytes.Buffer{}, clock.System{}); err == nil {
 		t.Fatal("quero erro sem -sub")
 	}
 }
