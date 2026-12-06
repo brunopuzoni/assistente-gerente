@@ -27,6 +27,9 @@ Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app
 - [ ] Trace por etapa: latência, tokens e custo
 - [ ] Avaliação por cenários: tools chamadas, bloqueios respeitados, nenhum vazamento
 - [ ] Conjunto rotulado de falas do gerente para medir a classificação de intenção
+- [ ] Base de conhecimento do gerente com audiência por trecho e a tool `search_guidance` (BM25 no SQLite, filtro de audiência antes do ranking, abstenção)
+- [ ] Avaliação da recuperação na CI: recall@k, MRR e abstenção num conjunto rotulado de perguntas
+- [ ] Citações na fala sugerida, conferidas em código contra os trechos `cliente` recuperados
 
 ## Fora do escopo (e por quê)
 
@@ -46,3 +49,4 @@ Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app
 - **Conta bloqueada (primeira evolução):** a cliente teve a própria conta bloqueada de forma preventiva depois de pagar um destino suspeito. O app não informa o motivo e encaminha o desbloqueio ao gerente. O gerente verifica a identidade, confirma que ela reconhece o pagamento, descarta coação e solicita o desbloqueio.
 - **Cliente que recebeu de uma origem suspeita** e teve a própria conta bloqueada de forma cautelar.
 - **Modelo de decisão na classificação:** o Clef-flash como segunda implementação do classificador de intenção, medido no mesmo conjunto rotulado. As probabilidades que ele devolve permitiriam exigir uma confiança mínima antes de seguir ([ADR 0006](adr/0006-llm-por-etapa-atras-de-interfaces.md)).
+- **Busca híbrida:** BM25 combinado com embeddings, comparado no mesmo conjunto rotulado da recuperação. Só substitui o BM25 se ganhar ([ADR 0009](adr/0009-base-de-conhecimento-com-audiencia.md)).
