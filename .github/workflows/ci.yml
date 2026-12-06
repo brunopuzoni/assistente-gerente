@@ -58,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           working-directory: agent
           enable-cache: true
@@ -91,7 +91,7 @@ jobs:
           go-version-file: mcp-server/go.mod
           cache-dependency-path: mcp-server/go.sum
 
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           working-directory: agent
           enable-cache: true
