@@ -1,0 +1,30 @@
+version: "2"
+
+# O conjunto padrão (errcheck, govet, ineffassign, staticcheck, unused) mais
+# linters que pegam erros reais neste servidor, sem regras de estilo que só
+# geram ruído.
+linters:
+  enable:
+    - bodyclose    # corpo de resposta HTTP não fechado
+    - errorlint    # comparar erro com == em vez de errors.Is/As
+    - gosec        # problemas de segurança comuns
+    - noctx        # requisição HTTP sem context
+    - sloglint     # chaves do slog consistentes
+    - usetesting   # t.Context() e t.TempDir() nos testes
+  settings:
+    sloglint:
+      kv-only: true
+      no-raw-keys: false
+      key-naming-case: snake
+  exclusions:
+    rules:
+      # Nos executáveis, os caminhos de arquivo vêm de flags e variáveis do
+      # operador, não de uma requisição. Ler o arquivo que ele indicou é o
+      # objetivo, não uma inclusão indevida.
+      - path: ^cmd/
+        linters: [gosec]
+        text: "G304|G703"
+
+formatters:
+  enable:
+    - gofmt
