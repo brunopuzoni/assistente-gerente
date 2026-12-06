@@ -38,7 +38,7 @@ O detalhamento entra nos ADRs conforme o código for chegando.
 
 ## Como rodar
 
-Requer Go 1.27. Rode `make` para ver todos os alvos.
+Requer Go 1.27 e, para o `make mcp-lint`, o [golangci-lint](https://golangci-lint.run) v2. Rode `make` para ver todos os alvos.
 
 ```bash
 make dev-keys                     # par de chaves Ed25519 em .dev/ (uma vez)
@@ -47,6 +47,8 @@ export MCP_TOKEN=$(make dev-token SUB=G001)
 ```
 
 O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 30 minutos e é emitido pelo `devtoken`, um emissor **só para desenvolvimento** que faz o papel do provedor de identidade ([ADR 0003](docs/adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)).
+
+A CI roda em todo PR as mesmas checagens do `make mcp-lint` e do `make mcp-test`.
 
 ## Documentação
 
