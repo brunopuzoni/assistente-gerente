@@ -22,7 +22,7 @@ O que o servidor expõe ao agente: a entrada e a saída exatas de cada tool, as 
 
 | Tipo | Formato | Exemplo |
 |---|---|---|
-| `CaseID`, `CustomerID`, `PaymentID` | string com prefixo `case_`, `cus_` e `pay_`, seguido de 1 a 32 letras ou dígitos | `"pay_01"` |
+| `CaseID`, `CustomerID`, `PaymentID`, `PassageID` | string com prefixo `case_`, `cus_`, `pay_` e `gdn_`, seguido de 1 a 32 letras ou dígitos | `"pay_01"` |
 | `IdempotencyKey` | UUID em texto | `"7f9c2b1e-5d4a-4c3e-9b8f-1a2b3c4d5e6f"` |
 | `DateTime` | RFC 3339, com fuso | `"2026-12-05T14:00:00-03:00"` |
 | `Date` | `AAAA-MM-DD` | `"2014-03-10"` |
@@ -146,6 +146,68 @@ As transações mais recentes da cliente, para perguntas sobre a conta.
 | `customer_id` | `CustomerID` | |
 | `payments` | lista da saída de `get_payment` | da mais recente para a mais antiga, pelo `paid_at` |
 
+### `search_guidance`
+
+Busca na base de conhecimento do gerente: regras do PIX e do MED, prazos, golpes comuns, orientação de segurança e sigilo ([ADR 0009](adr/0009-base-de-conhecimento-com-audiencia.md)).
+
+**Entrada**
+
+| Campo | Tipo |
+|---|---|
+| `query` | string de 3 a 300 caracteres, em linguagem natural |
+| `limit` | inteiro de 1 a 8, opcional, padrão 5. Total de trechos somando as duas seções |
+
+**Regras**
+
+- **Audiência por trecho.** Cada trecho da base tem audiência `customer`, `manager` ou `restricted`. A consulta filtra a audiência no `WHERE`, junto com a busca, antes de ordenar e cortar. Um trecho `restricted` nunca é devolvido e nunca ocupa uma vaga do `limit`.
+- **Ranking:** BM25 do FTS5, com um tokenizador que ignora acentos. O `rank` é a posição no ranking único das duas seções (1 é o mais relevante).
+- **A consulta é texto, não sintaxe.** O servidor separa os termos, descarta as palavras vazias do português e monta a expressão do FTS5. Aspas, operadores e parênteses na `query` não alteram nem quebram a busca.
+- **Abstenção.** Um trecho abaixo do score mínimo é descartado. O score mínimo é configuração do servidor, calibrada no conjunto rotulado. Sem nenhum trecho, `found` é `false` e as listas vêm vazias. Não encontrar é um resultado, não um erro.
+- **Sem carteira.** O conhecimento não pertence a uma cliente, então não há conferência de carteira. O token e o papel `gerente` continuam obrigatórios.
+- **A `query` entra no log só pelo tamanho**, porque o gerente pode escrever dados da cliente nela.
+
+**Saída**
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `found` | booleano | `false` quando nenhum trecho passou do score mínimo |
+| `for_customer.passages` | lista, ordenada pelo `rank` | trechos que podem ser ditos à cliente |
+| `for_manager.passages` | lista, ordenada pelo `rank` | trechos só para o gerente |
+| `…passages[].id` | `PassageID` | o que a fala cita |
+| `…passages[].title` | string | |
+| `…passages[].text` | string | |
+| `…passages[].rank` | inteiro ≥ 1 | posição no ranking único |
+
+Exemplo:
+
+```json
+{
+  "found": true,
+  "for_customer": {
+    "passages": [
+      {
+        "id": "gdn_med01",
+        "title": "Devolução pelo MED",
+        "text": "Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias. A devolução depende de haver saldo na conta de destino e não é garantida.",
+        "rank": 1
+      }
+    ]
+  },
+  "for_manager": {
+    "passages": [
+      {
+        "id": "gdn_sig02",
+        "title": "Sigilo diante de suspeita no destino",
+        "text": "Não informe à cliente a existência nem o conteúdo dos alertas sobre a conta de destino. Oriente de forma genérica e deixe a decisão com ela.",
+        "rank": 2
+      }
+    ]
+  }
+}
+```
+
+**Uso no agente.** A fala sugerida só usa trechos de `for_customer` e cita o `id` de cada um. O verificador confere que cada id citado veio de um `for_customer` recuperado neste atendimento. Os trechos de `for_manager` vão para o briefing.
+
 ## Tools com efeito
 
 Nunca ficam disponíveis ao LLM. O agente só as chama no nó de ação, depois da aprovação do gerente ([ADR 0005](adr/0005-agente-com-langgraph-sem-langchain.md)). Annotations: `readOnlyHint: false`, `openWorldHint: false`.
@@ -229,12 +291,13 @@ O texto de um erro da tool chega ao cliente MCP e, no passo com autonomia, ao LL
 ## Como o contrato é testado
 
 - Cada tool, com um cliente MCP real e SQLite em memória ([ADR 0007](adr/0007-stack-do-servidor-mcp.md)).
-- **Nenhum dado `restrito` sai:** um teste lê do banco todos os valores restritos do seed e confere que nenhuma resposta das tools de leitura os contém.
+- **Nenhum dado `restrito` sai:** um teste lê do banco todos os valores restritos do seed, inclusive os trechos restritos da base de conhecimento, e confere que nenhuma resposta das tools de leitura os contém.
+- **Qualidade da busca:** um conjunto rotulado de perguntas mede recall@k, MRR e abstenção do `search_guidance`, e o teste falha abaixo de um limiar. O conjunto inclui perguntas cujo trecho mais relevante é restrito.
+- **A consulta não é sintaxe:** uma `query` com aspas, operadores e parênteses do FTS5 devolve resultado normal, sem erro.
 - **Carteira:** um gerente de outra carteira recebe a mesma resposta que recebe para um id inexistente.
 - **Estado e repetição:** cancelar depois que o antifraude liberou devolve `not_held`. Repetir a mesma chave devolve o primeiro resultado, e a transação muda uma vez só.
 
 ## Fora deste contrato
 
 - **Simular o antifraude liberando a transação** é um comando de desenvolvimento (`cmd/devdb`), não uma tool. O agente nunca deveria conseguir liberar uma transação.
-- **A orientação genérica de segurança** é um texto-base fixo no agente, adaptado pelo LLM. Não depende de dado do servidor.
 - **O feedback do gerente (útil / não útil)** é telemetria do agente, não uma tool.
