@@ -11,7 +11,7 @@ export MCP_DB
 SUB ?= G001
 CASE ?= case_01
 
-.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint dev-keys dev-token db-reset
+.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset
 
 help: ## Lista os alvos
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
@@ -33,6 +33,9 @@ agent-test: ## Roda os testes do agente (os e2e ficam de fora; veja agent-e2e)
 
 agent-lint: ## Confere a formatação, o lint e os tipos do agente, como a CI
 	cd agent && uv run ruff format --check . && uv run ruff check . && uv run mypy src tests
+
+agent-e2e: ## Sobe um servidor MCP descartável e roda contra ele os testes e2e do agente
+	scripts/e2e.sh
 
 dev-keys: ## Gera o par de chaves Ed25519 em .dev/ (não sobrescreve)
 	cd mcp-server && go run ./cmd/devtoken keygen -out $(DEV_DIR)
