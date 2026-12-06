@@ -48,3 +48,53 @@ jobs:
         with:
           version: v2.15
           working-directory: mcp-server
+
+  agent:
+    name: agent (Python)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          working-directory: agent
+          enable-cache: true
+
+      - name: uv sync
+        run: uv sync --locked
+
+      - name: ruff format
+        run: uv run ruff format --check .
+
+      - name: ruff check
+        run: uv run ruff check .
+
+      - name: mypy
+        run: uv run mypy src tests
+
+      - name: pytest
+        run: uv run pytest
+
+  # O contrato entre as duas linguagens: o agente contra o servidor Go de
+  # verdade, com o banco do seed.
+  e2e:
+    name: e2e (agente + servidor)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: mcp-server/go.mod
+          cache-dependency-path: mcp-server/go.sum
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          working-directory: agent
+          enable-cache: true
+
+      - name: testes e2e
+        run: scripts/e2e.sh
