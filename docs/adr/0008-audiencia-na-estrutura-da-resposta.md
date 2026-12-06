@@ -34,6 +34,6 @@ Falta decidir como a classificação viaja na resposta das tools. A forma precis
 
 ## Consequências
 
-- O teste que prova a regra é simples: o seed tem valores-sentinela nos campos restritos, e nenhuma resposta de tool pode contê-los.
+- O teste que prova a regra é simples: ele lê do banco todos os valores restritos do seed e confere que nenhuma resposta de tool os contém.
 - Os ids ficam fora das seções. Eles são opacos, não carregam informação de negócio e são tratados como `gerente`.
 - As structs de saída ficam um nível mais fundas, e um fato que aparece nas duas audiências tem duas redações para manter. O custo é pequeno, e a separação fica visível em toda resposta, inclusive na demo.
