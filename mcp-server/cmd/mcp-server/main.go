@@ -15,6 +15,7 @@ import (
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/auth"
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/store"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/tools"
 )
 
 // version é definida no build, com -ldflags "-X main.version=...".
@@ -71,9 +72,14 @@ func run(logger *slog.Logger) error {
 	}
 	defer func() { _ = db.Close() }()
 
+	mcpServer, err := tools.NewServer(logger, store.New(db), version)
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
 		Addr:    *addr,
-		Handler: newHandler(logger, verifier.Verify),
+		Handler: newHandler(logger, verifier.Verify, mcpServer),
 		// Evita que um cliente segure a conexão enviando os cabeçalhos aos poucos.
 		ReadHeaderTimeout: 5 * time.Second,
 	}

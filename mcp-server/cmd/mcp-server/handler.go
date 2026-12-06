@@ -9,14 +9,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const serverName = "assistente-gerente"
-
-func newHandler(logger *slog.Logger, verify mcpauth.TokenVerifier) http.Handler {
-	server := mcp.NewServer(
-		&mcp.Implementation{Name: serverName, Version: version},
-		&mcp.ServerOptions{Logger: logger},
-	)
-
+func newHandler(logger *slog.Logger, verify mcpauth.TokenVerifier, server *mcp.Server) http.Handler {
 	// Sem sessão no servidor: cada requisição traz o próprio token, e qualquer
 	// réplica pode atendê-la.
 	mcpHandler := mcp.NewStreamableHTTPHandler(

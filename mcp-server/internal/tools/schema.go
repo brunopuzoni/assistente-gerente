@@ -1,0 +1,67 @@
+package tools
+
+import (
+	"encoding/json"
+	"reflect"
+	"strconv"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/domain"
+)
+
+// paymentsLimit é o tamanho da página de list_recent_payments.
+type paymentsLimit int
+
+const defaultPaymentsLimit paymentsLimit = 5
+
+// typeSchemas acrescenta aos tipos do domínio as restrições do contrato. A
+// inferência das structs dá só tipo, obrigatoriedade e descrição. Com estas
+// restrições no schema, o SDK recusa a entrada inválida antes do handler e
+// confere a saída: um estado fora do enum não sai do servidor.
+var typeSchemas = map[reflect.Type]*jsonschema.Schema{
+	reflect.TypeFor[domain.CaseID]():        idSchema("case"),
+	reflect.TypeFor[domain.CustomerID]():    idSchema("cus"),
+	reflect.TypeFor[domain.PaymentID]():     idSchema("pay"),
+	reflect.TypeFor[domain.PaymentStatus](): enumSchema(domain.PaymentStatuses...),
+	reflect.TypeFor[domain.CaseStatus]():    enumSchema(domain.CaseOpen, domain.CaseClosed),
+	reflect.TypeFor[domain.AccountStatus](): enumSchema(domain.AccountActive, domain.AccountBlocked),
+	reflect.TypeFor[domain.MessageAuthor](): enumSchema(domain.AuthorCustomer, domain.AuthorApp),
+	reflect.TypeFor[paymentsLimit](): {
+		Type:    "integer",
+		Minimum: new(float64(1)),
+		Maximum: new(float64(10)),
+		Default: json.RawMessage(strconv.Itoa(int(defaultPaymentsLimit))),
+	},
+}
+
+func idSchema(prefix string) *jsonschema.Schema {
+	return &jsonschema.Schema{Type: "string", Pattern: "^" + prefix + "_[A-Za-z0-9]{1,32}$"}
+}
+
+func enumSchema[T ~string](values ...T) *jsonschema.Schema {
+	enum := make([]any, len(values))
+	for i, v := range values {
+		enum[i] = string(v)
+	}
+	return &jsonschema.Schema{Type: "string", Enum: enum}
+}
+
+// addTool registra a tool com os schemas de entrada e de saída já com as
+// restrições de typeSchemas.
+func addTool[In, Out any](s *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) error {
+	opts := &jsonschema.ForOptions{TypeSchemas: typeSchemas}
+	in, err := jsonschema.For[In](opts)
+	if err != nil {
+		return err
+	}
+	out, err := jsonschema.For[Out](opts)
+	if err != nil {
+		return err
+	}
+	t.InputSchema = in
+	t.OutputSchema = out
+	mcp.AddTool(s, t, h)
+	return nil
+}
