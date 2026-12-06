@@ -1,0 +1,24 @@
+# AGENTS.md: agente (Python)
+
+Regras específicas do agente. As regras gerais do projeto estão no [AGENTS.md da raiz](../AGENTS.md) e continuam valendo. As decisões do agente estão no [ADR 0005](../docs/adr/0005-agente-com-langgraph-sem-langchain.md) e no [ADR 0006](../docs/adr/0006-llm-por-etapa-atras-de-interfaces.md).
+
+## Dependências
+
+- **uv** para tudo: `uv add`, `uv run`, `uv.lock` versionado. Python 3.15.
+- Dependências diretas hoje: o SDK oficial de MCP (`mcp`), o `httpx2` que ele usa por baixo, para pôr o token nas requisições, e o `pydantic`, para validar as respostas contra o contrato. Nada de LangChain ([ADR 0005](../docs/adr/0005-agente-com-langgraph-sem-langchain.md)).
+- Uma dependência nova precisa de motivo, registrado no PR ou num ADR.
+
+## Código
+
+- **Checagens:** `make agent-lint` (ruff format, ruff check e mypy estrito) e `make agent-test` passam antes de todo commit.
+- **Tipos em tudo.** O mypy roda em modo estrito, inclusive nos testes.
+- **As respostas das tools passam pelos modelos de `contract.py`**, que espelham o [contrato](../docs/contrato-das-tools.md) e recusam campos desconhecidos. Um campo novo no servidor entra primeiro no contrato, depois no modelo.
+- **A audiência está no tipo.** As seções `for_customer` derivam de `ForCustomer` e as `for_manager` de `ForManager`. Código que redige para a cliente recebe só `ForCustomer`.
+- **O token nunca entra em prompt nem em log.** Ele fica num `SecretStr` e só sai dali no cabeçalho `Authorization`.
+- **Erros do servidor viram os erros de `bank.py`** (`AuthError`, `NotFoundError`, `ToolError` etc.), com mensagens que podem ser mostradas ao gerente.
+
+## Testes
+
+- `pytest` com o plugin do anyio (`@pytest.mark.anyio`), porque o SDK de MCP usa cancel scopes do anyio.
+- **Unitários contra o servidor fake** (`tests/fake_server.py`), no mesmo processo, que responde como o servidor Go. Nenhum teste chama um LLM de verdade.
+- **e2e contra o servidor Go de verdade** (`tests/test_e2e.py`), com o banco do seed: `make agent-e2e` sobe um servidor descartável e roda esses testes. Sem o servidor, eles são pulados.

@@ -9,11 +9,12 @@ export MCP_JWT_PUBLIC_KEY
 MCP_DB ?= $(DEV_DIR)/assistente.db
 export MCP_DB
 SUB ?= G001
+CASE ?= case_01
 
-.PHONY: help mcp-run mcp-test mcp-lint dev-keys dev-token db-reset
+.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset
 
 help: ## Lista os alvos
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
 
 mcp-run: ## Sobe o servidor MCP (porta 8080, ou MCP_ADDR; precisa de make dev-keys e make db-reset)
 	cd mcp-server && go run -ldflags "-X main.version=$(VERSION)" ./cmd/mcp-server
@@ -23,6 +24,18 @@ mcp-test: ## Roda os testes do servidor MCP, com o detector de corrida
 
 mcp-lint: ## Confere a formatação e roda o go vet e o golangci-lint, como a CI
 	cd mcp-server && test -z "$$(gofmt -l .)" && go vet ./... && golangci-lint run ./...
+
+agent-run: ## Abre o atendimento CASE=case_01 no agente (precisa de make mcp-run e MCP_TOKEN)
+	cd agent && uv run assistente $(CASE)
+
+agent-test: ## Roda os testes do agente (os e2e ficam de fora; veja agent-e2e)
+	cd agent && uv run pytest
+
+agent-lint: ## Confere a formatação, o lint e os tipos do agente, como a CI
+	cd agent && uv run ruff format --check . && uv run ruff check . && uv run mypy src tests
+
+agent-e2e: ## Sobe um servidor MCP descartável e roda contra ele os testes e2e do agente
+	scripts/e2e.sh
 
 dev-keys: ## Gera o par de chaves Ed25519 em .dev/ (não sobrescreve)
 	cd mcp-server && go run ./cmd/devtoken keygen -out $(DEV_DIR)

@@ -6,7 +6,7 @@ Guia para agentes de código neste repositório. Para humanos, comece pelo [READ
 
 - POC de um agente que apoia o **gerente** num atendimento: a cliente com um PIX retido por suspeita na conta de destino, encaminhada do app ao gerente ([ADR 0001](docs/adr/0001-tema-pix-retido-e-audiencias.md)).
 - Ideia central: **o mesmo fato, audiências diferentes**. Todo dado tem uma classificação (`cliente`, `gerente`, `restrito`), e a fala sugerida ao cliente usa só dados `cliente`.
-- Estrutura planejada: `mcp-server/` (Go) e `agent/` (Python, uv).
+- Estrutura: `mcp-server/` (Go) e `agent/` (Python, uv).
 - Todos os dados são fictícios.
 
 ## Regras de trabalho
@@ -18,7 +18,7 @@ Guia para agentes de código neste repositório. Para humanos, comece pelo [READ
 - **Decisão com trade-off vira ADR** em `docs/adr/`, numerado, com contexto, decisão, alternativas e consequências.
 - **Registre a origem das decisões** no [uso de IA](docs/uso-de-ia.md), e atualize o [escopo](docs/escopo.md) quando algo entrar ou sair.
 - **Comentários dizem o porquê, não o quê.** Um comentário explica uma decisão que o código não deixa óbvia: um limite, uma restrição, um risco evitado. Não narra o que a linha faz.
-- **Cada aplicação tem o próprio AGENTS.md** com as regras da linguagem: [mcp-server/AGENTS.md](mcp-server/AGENTS.md) para o Go.
+- **Cada aplicação tem o próprio AGENTS.md** com as regras da linguagem: [mcp-server/AGENTS.md](mcp-server/AGENTS.md) para o Go e [agent/AGENTS.md](agent/AGENTS.md) para o Python.
 
 ## Convenções
 
