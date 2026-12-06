@@ -70,11 +70,15 @@ func (b bearer) RoundTrip(r *http.Request) (*http.Response, error) {
 func TestHealthzIsPublic(t *testing.T) {
 	ts, _ := testServer(t)
 
-	resp, err := http.Get(ts.URL + "/healthz")
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, ts.URL+"/healthz", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, quero %d", resp.StatusCode, http.StatusOK)
@@ -100,7 +104,7 @@ func TestMCPRejectsWithoutValidToken(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			body := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
-			req, err := http.NewRequest(http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -113,7 +117,7 @@ func TestMCPRejectsWithoutValidToken(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			resp.Body.Close()
+			_ = resp.Body.Close()
 
 			if resp.StatusCode != http.StatusUnauthorized {
 				t.Errorf("status = %d, quero %d", resp.StatusCode, http.StatusUnauthorized)
@@ -134,7 +138,7 @@ func TestMCPHandshakeWithToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("conectar: %v", err)
 	}
-	defer session.Close()
+	defer func() { _ = session.Close() }()
 
 	if got := session.InitializeResult().ServerInfo.Name; got != serverName {
 		t.Errorf("nome do servidor = %q, quero %q", got, serverName)
