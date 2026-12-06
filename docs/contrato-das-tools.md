@@ -229,7 +229,7 @@ O texto de um erro da tool chega ao cliente MCP e, no passo com autonomia, ao LL
 ## Como o contrato é testado
 
 - Cada tool, com um cliente MCP real e SQLite em memória ([ADR 0007](adr/0007-stack-do-servidor-mcp.md)).
-- **Nenhum dado `restrito` sai:** o seed tem valores-sentinela nos campos restritos, e um teste chama todas as tools de leitura e confere que nenhuma resposta os contém.
+- **Nenhum dado `restrito` sai:** um teste lê do banco todos os valores restritos do seed e confere que nenhuma resposta das tools de leitura os contém.
 - **Carteira:** um gerente de outra carteira recebe a mesma resposta que recebe para um id inexistente.
 - **Estado e repetição:** cancelar depois que o antifraude liberou devolve `not_held`. Repetir a mesma chave devolve o primeiro resultado, e a transação muda uma vez só.
 

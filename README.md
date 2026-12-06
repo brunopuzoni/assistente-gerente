@@ -42,6 +42,7 @@ Requer Go 1.27 e, para o `make mcp-lint`, o [golangci-lint](https://golangci-lin
 
 ```bash
 make dev-keys                     # par de chaves Ed25519 em .dev/ (uma vez)
+make db-reset                     # banco SQLite em .dev/ com o caso da demo
 make mcp-run                      # servidor MCP em http://localhost:8080/mcp
 export MCP_TOKEN=$(make dev-token SUB=G001)
 ```

@@ -9,6 +9,8 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
+
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/clock"
 )
 
 var now = time.Date(2026, 12, 11, 14, 30, 0, 0, time.UTC)
@@ -50,7 +52,7 @@ func TestVerify(t *testing.T) {
 		PublicKey: pub,
 		Issuer:    DefaultIssuer,
 		Audience:  DefaultAudience,
-		Now:       func() time.Time { return now },
+		Clock:     clock.Fixed{T: now},
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -21,6 +21,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/auth"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/clock"
 )
 
 const usage = `uso:
@@ -28,13 +29,13 @@ const usage = `uso:
   devtoken token  [-key ARQUIVO] -sub ID_DO_GERENTE [-role PAPEL] [-ttl DURAÇÃO]`
 
 func main() {
-	if err := run(os.Args[1:], os.Stdout, time.Now); err != nil {
+	if err := run(os.Args[1:], os.Stdout, clock.System{}); err != nil {
 		fmt.Fprintln(os.Stderr, "devtoken:", err)
 		os.Exit(1)
 	}
 }
 
-func run(args []string, stdout io.Writer, now func() time.Time) error {
+func run(args []string, stdout io.Writer, clk clock.Clock) error {
 	if len(args) == 0 {
 		return errors.New(usage)
 	}
@@ -42,7 +43,7 @@ func run(args []string, stdout io.Writer, now func() time.Time) error {
 	case "keygen":
 		return keygen(args[1:], stdout)
 	case "token":
-		return token(args[1:], stdout, now)
+		return token(args[1:], stdout, clk)
 	default:
 		return fmt.Errorf("comando desconhecido %q\n%s", args[0], usage)
 	}
@@ -96,7 +97,7 @@ func writePEM(path, blockType string, der []byte, perm os.FileMode) error {
 	return f.Close()
 }
 
-func token(args []string, stdout io.Writer, now func() time.Time) error {
+func token(args []string, stdout io.Writer, clk clock.Clock) error {
 	fs := flag.NewFlagSet("token", flag.ContinueOnError)
 	keyPath := fs.String("key", ".dev/jwt.key", "chave privada em PEM")
 	sub := fs.String("sub", "", "id do gerente (obrigatório)")
@@ -120,7 +121,7 @@ func token(args []string, stdout io.Writer, now func() time.Time) error {
 		return fmt.Errorf("ler chave privada: %w", err)
 	}
 
-	t := now()
+	t := clk.Now()
 	claims := auth.Claims{
 		Role:      *role,
 		Issuer:    *iss,
