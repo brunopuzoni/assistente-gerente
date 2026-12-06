@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/auth"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/store"
 )
 
 // version é definida no build, com -ldflags "-X main.version=...".
@@ -33,6 +34,7 @@ func run(logger *slog.Logger) error {
 	pubKeyPath := flag.String("jwt-public-key", os.Getenv("MCP_JWT_PUBLIC_KEY"), "chave pública Ed25519 em PEM (variável MCP_JWT_PUBLIC_KEY)")
 	issuer := flag.String("jwt-issuer", envOr("MCP_JWT_ISSUER", auth.DefaultIssuer), "iss aceito (variável MCP_JWT_ISSUER)")
 	audience := flag.String("jwt-audience", envOr("MCP_JWT_AUDIENCE", auth.DefaultAudience), "aud aceita (variável MCP_JWT_AUDIENCE)")
+	dbPath := flag.String("db", os.Getenv("MCP_DB"), "arquivo do banco SQLite (variável MCP_DB)")
 	flag.Parse()
 
 	// Sem chave o servidor não sobe: não existe modo sem autenticação.
@@ -59,6 +61,15 @@ func run(logger *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if *dbPath == "" {
+		return errors.New("informe o banco com -db ou MCP_DB (em desenvolvimento, crie com make db-reset)")
+	}
+	db, err := store.Open(ctx, *dbPath)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
 
 	srv := &http.Server{
 		Addr:    *addr,
