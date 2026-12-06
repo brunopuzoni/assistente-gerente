@@ -5,12 +5,13 @@ import (
 	"log/slog"
 	"net/http"
 
+	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 const serverName = "assistente-gerente"
 
-func newHandler(logger *slog.Logger) http.Handler {
+func newHandler(logger *slog.Logger, verify mcpauth.TokenVerifier) http.Handler {
 	server := mcp.NewServer(
 		&mcp.Implementation{Name: serverName, Version: version},
 		&mcp.ServerOptions{Logger: logger},
@@ -24,7 +25,7 @@ func newHandler(logger *slog.Logger) http.Handler {
 	)
 
 	mux := http.NewServeMux()
-	mux.Handle("/mcp", mcpHandler)
+	mux.Handle("/mcp", mcpauth.RequireBearerToken(verify, nil)(mcpHandler))
 	mux.HandleFunc("GET /healthz", healthz)
 	return mux
 }

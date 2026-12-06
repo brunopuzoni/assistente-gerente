@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"log/slog"
 	"net/http"
@@ -10,6 +11,8 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/auth"
 )
 
 // version é definida no build, com -ldflags "-X main.version=...".
@@ -26,14 +29,39 @@ func main() {
 
 func run(logger *slog.Logger) error {
 	addr := flag.String("addr", envOr("MCP_ADDR", ":8080"), "endereço HTTP (variável MCP_ADDR)")
+	pubKeyPath := flag.String("jwt-public-key", os.Getenv("MCP_JWT_PUBLIC_KEY"), "chave pública Ed25519 em PEM (variável MCP_JWT_PUBLIC_KEY)")
+	issuer := flag.String("jwt-issuer", envOr("MCP_JWT_ISSUER", auth.DefaultIssuer), "iss aceito (variável MCP_JWT_ISSUER)")
+	audience := flag.String("jwt-audience", envOr("MCP_JWT_AUDIENCE", auth.DefaultAudience), "aud aceita (variável MCP_JWT_AUDIENCE)")
 	flag.Parse()
+
+	// Sem chave o servidor não sobe: não existe modo sem autenticação.
+	if *pubKeyPath == "" {
+		return errors.New("informe a chave pública com -jwt-public-key ou MCP_JWT_PUBLIC_KEY")
+	}
+	pemBytes, err := os.ReadFile(*pubKeyPath)
+	if err != nil {
+		return err
+	}
+	pub, err := auth.ParsePublicKey(pemBytes)
+	if err != nil {
+		return err
+	}
+	verifier, err := auth.NewVerifier(auth.Config{
+		PublicKey: pub,
+		Issuer:    *issuer,
+		Audience:  *audience,
+		Logger:    logger,
+	})
+	if err != nil {
+		return err
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	srv := &http.Server{
 		Addr:    *addr,
-		Handler: newHandler(logger),
+		Handler: newHandler(logger, verifier.Verify),
 		// Evita que um cliente segure a conexão enviando os cabeçalhos aos poucos.
 		ReadHeaderTimeout: 5 * time.Second,
 	}
