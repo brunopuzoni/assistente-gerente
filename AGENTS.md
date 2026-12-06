@@ -25,4 +25,6 @@ Guia para agentes de código neste repositório. Para humanos, comece pelo [READ
 - Docs, comentários e textos para o usuário (gerente e cliente) em **português**.
 - Identificadores de código em **inglês**, nas duas linguagens.
 - Commits em inglês, no formato conventional commits (`feat(mcp): ...`), com o porquê no corpo. Um commit por item, pequeno e revisável.
+- Tudo entra no `main` por PR, um por bloco ou feature, com a CI verde. Título e corpo do PR em **português**.
+- Merge com **merge commit, nunca squash**: os commits pequenos, com o porquê no corpo, fazem parte do histórico.
 - Não versione `.env` nem segredos.
