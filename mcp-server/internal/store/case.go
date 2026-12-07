@@ -28,21 +28,8 @@ type Message struct {
 
 // Case devolve o atendimento com a conversa em ordem.
 func (s *Store) Case(ctx context.Context, managerID string, id domain.CaseID) (Case, error) {
-	var (
-		c        Case
-		openedAt string
-	)
-	err := s.db.QueryRowContext(ctx, `
-		SELECT c.id, c.customer_id, c.payment_id, c.status, c.opened_at
-		FROM cases c
-		JOIN customers cu ON cu.id = c.customer_id
-		WHERE c.id = ? AND cu.manager_id = ?`,
-		id, managerID,
-	).Scan(&c.ID, &c.CustomerID, &c.PaymentID, &c.Status, &openedAt)
+	c, err := lookupCase(ctx, s.db, managerID, id)
 	if err != nil {
-		return Case{}, notFound(fmt.Sprintf("caso %s", id), err)
-	}
-	if c.OpenedAt, err = parseTime(openedAt); err != nil {
 		return Case{}, err
 	}
 
@@ -74,6 +61,29 @@ func (s *Store) Case(ctx context.Context, managerID string, id domain.CaseID) (C
 	return c, nil
 }
 
+// lookupCase é a única consulta de caso com a carteira: toda busca de caso,
+// de leitura ou de efeito, passa por aqui. Devolve o caso sem a conversa.
+func lookupCase(ctx context.Context, q querier, managerID string, id domain.CaseID) (Case, error) {
+	var (
+		c        Case
+		openedAt string
+	)
+	err := q.QueryRowContext(ctx, `
+		SELECT c.id, c.customer_id, c.payment_id, c.status, c.opened_at
+		FROM cases c
+		JOIN customers cu ON cu.id = c.customer_id
+		WHERE c.id = ? AND cu.manager_id = ?`,
+		id, managerID,
+	).Scan(&c.ID, &c.CustomerID, &c.PaymentID, &c.Status, &openedAt)
+	if err != nil {
+		return Case{}, notFound(fmt.Sprintf("caso %s", id), err)
+	}
+	if c.OpenedAt, err = parseTime(openedAt); err != nil {
+		return Case{}, err
+	}
+	return c, nil
+}
+
 // RecordResult é o resultado de RecordCase. Vai gravado como a resposta da
 // chave de idempotência, por isso tem tags JSON.
 type RecordResult struct {
@@ -97,18 +107,11 @@ func (s *Store) RecordCase(ctx context.Context, managerID string, caseID domain.
 		}{caseID, resolution, notes},
 	}
 	return runEffect(ctx, s, e, func(tx *sql.Tx) (RecordResult, error) {
-		var status domain.CaseStatus
-		err := tx.QueryRowContext(ctx, `
-			SELECT c.status
-			FROM cases c
-			JOIN customers cu ON cu.id = c.customer_id
-			WHERE c.id = ? AND cu.manager_id = ?`,
-			caseID, managerID,
-		).Scan(&status)
+		c, err := lookupCase(ctx, tx, managerID, caseID)
 		if err != nil {
-			return RecordResult{}, notFound(fmt.Sprintf("caso %s", caseID), err)
+			return RecordResult{}, err
 		}
-		if status != domain.CaseOpen {
+		if c.Status != domain.CaseOpen {
 			return RecordResult{Outcome: domain.RecordCaseClosed}, nil
 		}
 

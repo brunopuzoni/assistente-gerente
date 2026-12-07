@@ -13,6 +13,7 @@ import (
 // são restritos, só sai daqui se eles existem.
 type Payment struct {
 	ID                   domain.PaymentID
+	CustomerID           domain.CustomerID
 	AmountCents          int64
 	RecipientName        string
 	PaidAt               time.Time
@@ -24,12 +25,18 @@ type Payment struct {
 // paymentColumns lê a transação e, do restrito, só a existência de alertas.
 // Nenhuma query de leitura seleciona o detail dos alertas.
 const paymentColumns = `
-	p.id, p.amount_cents, p.recipient_name, p.paid_at, p.status, p.review_deadline,
+	p.id, p.customer_id, p.amount_cents, p.recipient_name, p.paid_at, p.status, p.review_deadline,
 	EXISTS (SELECT 1 FROM payment_alerts a WHERE a.payment_id = p.id)`
 
 // Payment devolve a transação, se a pagadora é da carteira do gerente.
 func (s *Store) Payment(ctx context.Context, managerID string, id domain.PaymentID) (Payment, error) {
-	row := s.db.QueryRowContext(ctx, `
+	return lookupPayment(ctx, s.db, managerID, id)
+}
+
+// lookupPayment é a única consulta de transação com a carteira: a pagadora
+// precisa ser cliente do gerente.
+func lookupPayment(ctx context.Context, q querier, managerID string, id domain.PaymentID) (Payment, error) {
+	row := q.QueryRowContext(ctx, `
 		SELECT `+paymentColumns+`
 		FROM payments p
 		JOIN customers cu ON cu.id = p.customer_id
@@ -88,7 +95,7 @@ func scanPayment(sc scanner) (Payment, error) {
 		paidAt   string
 		deadline sql.NullString
 	)
-	if err := sc.Scan(&p.ID, &p.AmountCents, &p.RecipientName, &paidAt, &p.Status, &deadline, &p.DestinationHasAlerts); err != nil {
+	if err := sc.Scan(&p.ID, &p.CustomerID, &p.AmountCents, &p.RecipientName, &paidAt, &p.Status, &deadline, &p.DestinationHasAlerts); err != nil {
 		return Payment{}, err
 	}
 	var err error
@@ -133,51 +140,32 @@ func (s *Store) CancelHeldPayment(ctx context.Context, managerID string, caseID 
 		}{caseID, paymentID},
 	}
 	return runEffect(ctx, s, e, func(tx *sql.Tx) (CancelResult, error) {
-		var (
-			caseStatus   domain.CaseStatus
-			caseCustomer domain.CustomerID
-			casePayment  domain.PaymentID
-		)
-		err := tx.QueryRowContext(ctx, `
-			SELECT c.status, c.customer_id, c.payment_id
-			FROM cases c
-			JOIN customers cu ON cu.id = c.customer_id
-			WHERE c.id = ? AND cu.manager_id = ?`,
-			caseID, managerID,
-		).Scan(&caseStatus, &caseCustomer, &casePayment)
+		c, err := lookupCase(ctx, tx, managerID, caseID)
 		if err != nil {
-			return CancelResult{}, notFound(fmt.Sprintf("caso %s", caseID), err)
+			return CancelResult{}, err
 		}
-
-		var (
-			payCustomer domain.CustomerID
-			amount      int64
-			status      domain.PaymentStatus
-			limit       int64
-		)
-		err = tx.QueryRowContext(ctx, `
-			SELECT p.customer_id, p.amount_cents, p.status, m.approval_limit_cents
-			FROM payments p
-			JOIN customers cu ON cu.id = p.customer_id
-			JOIN managers m ON m.id = cu.manager_id
-			WHERE p.id = ? AND cu.manager_id = ?`,
-			paymentID, managerID,
-		).Scan(&payCustomer, &amount, &status, &limit)
+		p, err := lookupPayment(ctx, tx, managerID, paymentID)
 		if err != nil {
-			return CancelResult{}, notFound(fmt.Sprintf("transação %s", paymentID), err)
+			return CancelResult{}, err
+		}
+		var limit int64
+		if err := tx.QueryRowContext(ctx,
+			`SELECT approval_limit_cents FROM managers WHERE id = ?`, managerID,
+		).Scan(&limit); err != nil {
+			return CancelResult{}, fmt.Errorf("alçada do gerente %s: %w", managerID, err)
 		}
 
 		refuse := func(o domain.CancelOutcome) (CancelResult, error) {
-			return CancelResult{Outcome: o, CurrentStatus: status}, nil
+			return CancelResult{Outcome: o, CurrentStatus: p.Status}, nil
 		}
 		switch {
-		case caseStatus != domain.CaseOpen:
+		case c.Status != domain.CaseOpen:
 			return refuse(domain.CancelCaseClosed)
 		// A titularidade é o atendimento aberto com a titular sobre este
 		// pagamento: a transação do caso, paga pela cliente do caso.
-		case casePayment != paymentID || payCustomer != caseCustomer:
+		case c.PaymentID != paymentID || p.CustomerID != c.CustomerID:
 			return refuse(domain.CancelNotInCase)
-		case amount > limit:
+		case p.AmountCents > limit:
 			return refuse(domain.CancelOverLimit)
 		}
 

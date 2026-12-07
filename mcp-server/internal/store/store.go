@@ -129,6 +129,13 @@ func applyMigration(ctx context.Context, db *sql.DB, version string) error {
 	return tx.Commit()
 }
 
+// querier é o que *sql.DB e *sql.Tx têm em comum para ler uma linha. As
+// buscas com a carteira servem tanto às tools de leitura, com o banco, quanto
+// às com efeito, dentro da transação.
+type querier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // notFound troca sql.ErrNoRows por ErrNotFound e dá contexto às outras falhas.
 func notFound(what string, err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
