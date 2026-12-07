@@ -84,6 +84,15 @@ func lookupCase(ctx context.Context, q querier, managerID string, id domain.Case
 	return c, nil
 }
 
+// RecordRequest é a entrada de RecordCase, sem a chave.
+type RecordRequest struct {
+	CaseID  domain.CaseID         `json:"case_id"`
+	Outcome domain.CaseResolution `json:"outcome"`
+	Notes   string                `json:"notes"`
+}
+
+func (r RecordRequest) auditRefs() (domain.CaseID, domain.PaymentID) { return r.CaseID, "" }
+
 // RecordResult é o resultado de RecordCase. Vai gravado como a resposta da
 // chave de idempotência, por isso tem tags JSON.
 type RecordResult struct {
@@ -94,20 +103,10 @@ func (r RecordResult) auditOutcome() string { return string(r.Outcome) }
 
 // RecordCase registra o desfecho e encerra o caso. Um caso já encerrado dá
 // case_closed, e não erro: o primeiro registro continua valendo.
-func (s *Store) RecordCase(ctx context.Context, managerID string, caseID domain.CaseID, resolution domain.CaseResolution, notes string, key domain.IdempotencyKey) (RecordResult, bool, error) {
-	e := effect{
-		tool:      "record_case",
-		managerID: managerID,
-		key:       key,
-		caseID:    caseID,
-		input: struct {
-			CaseID  domain.CaseID         `json:"case_id"`
-			Outcome domain.CaseResolution `json:"outcome"`
-			Notes   string                `json:"notes"`
-		}{caseID, resolution, notes},
-	}
-	return runEffect(ctx, s, e, func(tx *sql.Tx) (RecordResult, error) {
-		c, err := lookupCase(ctx, tx, managerID, caseID)
+func (s *Store) RecordCase(ctx context.Context, managerID string, req RecordRequest, key domain.IdempotencyKey) (RecordResult, bool, error) {
+	e := effect{tool: "record_case", managerID: managerID, key: key}
+	return runEffect(ctx, s, e, req, func(tx *sql.Tx) (RecordResult, error) {
+		c, err := lookupCase(ctx, tx, managerID, req.CaseID)
 		if err != nil {
 			return RecordResult{}, err
 		}
@@ -118,14 +117,14 @@ func (s *Store) RecordCase(ctx context.Context, managerID string, caseID domain.
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO case_records (case_id, manager_id, outcome, notes, recorded_at)
 			VALUES (?, ?, ?, ?, ?)`,
-			caseID, managerID, resolution, notes, formatTime(s.clock.Now()),
+			req.CaseID, managerID, req.Outcome, req.Notes, formatTime(s.clock.Now()),
 		); err != nil {
-			return RecordResult{}, fmt.Errorf("registrar caso %s: %w", caseID, err)
+			return RecordResult{}, fmt.Errorf("registrar caso %s: %w", req.CaseID, err)
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE cases SET status = 'closed' WHERE id = ?`, caseID,
+			`UPDATE cases SET status = 'closed' WHERE id = ?`, req.CaseID,
 		); err != nil {
-			return RecordResult{}, fmt.Errorf("encerrar caso %s: %w", caseID, err)
+			return RecordResult{}, fmt.Errorf("encerrar caso %s: %w", req.CaseID, err)
 		}
 		return RecordResult{Outcome: domain.RecordDone}, nil
 	})

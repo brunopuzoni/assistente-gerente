@@ -37,7 +37,7 @@ func TestConcurrentCancelsOnFile(t *testing.T) {
 		// Metade repete a mesma chave, a outra metade usa chaves próprias.
 		key := domain.IdempotencyKey(fmt.Sprintf("00000000-0000-4000-8000-%012d", max(0, i-n/2)))
 		wg.Go(func() {
-			r, replayed, err := s.CancelHeldPayment(t.Context(), SeedManagerID, SeedCaseID, SeedPaymentID, key)
+			r, replayed, err := s.CancelHeldPayment(t.Context(), SeedManagerID, CancelRequest{CaseID: SeedCaseID, PaymentID: SeedPaymentID}, key)
 			results[i] = result{r, replayed, err}
 		})
 	}

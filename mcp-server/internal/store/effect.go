@@ -17,16 +17,20 @@ import (
 // pertence a chave.
 var ErrKeyReused = errors.New("chave de idempotência já usada com outra entrada")
 
-// effect descreve uma chamada com efeito para a idempotência e a auditoria.
+// effect identifica uma chamada com efeito: quem chama, qual tool e com qual
+// chave.
 type effect struct {
 	tool      string
 	managerID string
 	key       domain.IdempotencyKey
-	caseID    domain.CaseID
-	paymentID domain.PaymentID // vazio quando a ação não é sobre uma transação
-	// input é a entrada sem a chave. Entra no hash, então precisa ser uma
-	// struct: o JSON de uma struct sai sempre com os campos na mesma ordem.
-	input any
+}
+
+// request é a entrada de uma ação com efeito, sem a chave. É ela que entra no
+// hash da idempotência. O conjunto fechado de tipos deixa claro o que pode ser
+// comparado, e auditRefs dá à auditoria os ids da ação.
+type request interface {
+	CancelRequest | RecordRequest
+	auditRefs() (domain.CaseID, domain.PaymentID)
 }
 
 // auditable é o resultado de uma ação com efeito, que sabe o outcome a gravar
@@ -42,8 +46,8 @@ type auditable interface {
 // um cancelamento que deu certo devolve cancelled, e não not_held. Um erro de
 // apply (não encontrado, falha do banco) desfaz a transação e não consome a
 // chave.
-func runEffect[R auditable](ctx context.Context, s *Store, e effect, apply func(*sql.Tx) (R, error)) (result R, replayed bool, err error) {
-	hash, err := requestHash(e.tool, e.input)
+func runEffect[Req request, R auditable](ctx context.Context, s *Store, e effect, req Req, apply func(*sql.Tx) (R, error)) (result R, replayed bool, err error) {
+	hash, err := requestHash(e.tool, req)
 	if err != nil {
 		return result, false, err
 	}
@@ -90,11 +94,12 @@ func runEffect[R auditable](ctx context.Context, s *Store, e effect, apply func(
 		return result, false, fmt.Errorf("%s: buscar chave: %w", e.tool, err)
 	}
 
-	paymentID := sql.NullString{String: string(e.paymentID), Valid: e.paymentID != ""}
+	caseID, payment := req.auditRefs()
+	paymentID := sql.NullString{String: string(payment), Valid: payment != ""}
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO audit_log (created_at, manager_id, tool, case_id, payment_id, idempotency_key, outcome, replayed)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		formatTime(s.clock.Now()), e.managerID, e.tool, e.caseID, paymentID, e.key, result.auditOutcome(), replayed,
+		formatTime(s.clock.Now()), e.managerID, e.tool, caseID, paymentID, e.key, result.auditOutcome(), replayed,
 	); err != nil {
 		return result, false, fmt.Errorf("%s: gravar auditoria: %w", e.tool, err)
 	}
@@ -106,8 +111,8 @@ func runEffect[R auditable](ctx context.Context, s *Store, e effect, apply func(
 
 // requestHash identifica a tool e a entrada. A tool entra no hash para que a
 // mesma chave numa tool diferente também seja recusada.
-func requestHash(tool string, input any) (string, error) {
-	raw, err := json.Marshal(input)
+func requestHash[Req request](tool string, req Req) (string, error) {
+	raw, err := json.Marshal(req)
 	if err != nil {
 		return "", fmt.Errorf("%s: hash da entrada: %w", tool, err)
 	}

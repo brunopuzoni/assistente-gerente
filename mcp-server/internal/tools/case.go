@@ -7,6 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/domain"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/store"
 )
 
 type caseInput struct {
@@ -79,7 +80,8 @@ func (h handlers) recordCase(ctx context.Context, req *mcp.CallToolRequest, in r
 	if err != nil {
 		return nil, recordOutput{}, err
 	}
-	r, replayed, err := h.store.RecordCase(ctx, sub, in.CaseID, in.Outcome, string(in.Notes), in.IdempotencyKey)
+	r, replayed, err := h.store.RecordCase(ctx, sub,
+		store.RecordRequest{CaseID: in.CaseID, Outcome: in.Outcome, Notes: string(in.Notes)}, in.IdempotencyKey)
 	if err != nil {
 		return nil, recordOutput{}, toolError(ctx, h.logger, "record_case", err)
 	}

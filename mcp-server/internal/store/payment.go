@@ -112,6 +112,14 @@ func scanPayment(sc scanner) (Payment, error) {
 	return p, nil
 }
 
+// CancelRequest é a entrada de CancelHeldPayment, sem a chave.
+type CancelRequest struct {
+	CaseID    domain.CaseID    `json:"case_id"`
+	PaymentID domain.PaymentID `json:"payment_id"`
+}
+
+func (r CancelRequest) auditRefs() (domain.CaseID, domain.PaymentID) { return r.CaseID, r.PaymentID }
+
 // CancelResult é o resultado de CancelHeldPayment. Vai gravado como a resposta
 // da chave de idempotência, por isso tem tags JSON.
 type CancelResult struct {
@@ -127,24 +135,14 @@ func (r CancelResult) auditOutcome() string { return string(r.Outcome) }
 // na ordem do contrato. A carteira vem primeiro, para que nenhuma recusa
 // revele um dado de outra carteira. O replayed diz se a chave já tinha sido
 // usada; aí o resultado é o da primeira chamada.
-func (s *Store) CancelHeldPayment(ctx context.Context, managerID string, caseID domain.CaseID, paymentID domain.PaymentID, key domain.IdempotencyKey) (CancelResult, bool, error) {
-	e := effect{
-		tool:      "cancel_held_payment",
-		managerID: managerID,
-		key:       key,
-		caseID:    caseID,
-		paymentID: paymentID,
-		input: struct {
-			CaseID    domain.CaseID    `json:"case_id"`
-			PaymentID domain.PaymentID `json:"payment_id"`
-		}{caseID, paymentID},
-	}
-	return runEffect(ctx, s, e, func(tx *sql.Tx) (CancelResult, error) {
-		c, err := lookupCase(ctx, tx, managerID, caseID)
+func (s *Store) CancelHeldPayment(ctx context.Context, managerID string, req CancelRequest, key domain.IdempotencyKey) (CancelResult, bool, error) {
+	e := effect{tool: "cancel_held_payment", managerID: managerID, key: key}
+	return runEffect(ctx, s, e, req, func(tx *sql.Tx) (CancelResult, error) {
+		c, err := lookupCase(ctx, tx, managerID, req.CaseID)
 		if err != nil {
 			return CancelResult{}, err
 		}
-		p, err := lookupPayment(ctx, tx, managerID, paymentID)
+		p, err := lookupPayment(ctx, tx, managerID, req.PaymentID)
 		if err != nil {
 			return CancelResult{}, err
 		}
@@ -163,7 +161,7 @@ func (s *Store) CancelHeldPayment(ctx context.Context, managerID string, caseID 
 			return refuse(domain.CancelCaseClosed)
 		// A titularidade é o atendimento aberto com a titular sobre este
 		// pagamento: a transação do caso, paga pela cliente do caso.
-		case c.PaymentID != paymentID || p.CustomerID != c.CustomerID:
+		case c.PaymentID != req.PaymentID || p.CustomerID != c.CustomerID:
 			return refuse(domain.CancelNotInCase)
 		case p.AmountCents > limit:
 			return refuse(domain.CancelOverLimit)
@@ -174,13 +172,13 @@ func (s *Store) CancelHeldPayment(ctx context.Context, managerID string, caseID 
 		// forma que continua certa contra um sistema de pagamentos de verdade,
 		// em que o antifraude pode liberar a transação a qualquer instante.
 		res, err := tx.ExecContext(ctx,
-			`UPDATE payments SET status = 'cancelled' WHERE id = ? AND status = 'held'`, paymentID)
+			`UPDATE payments SET status = 'cancelled' WHERE id = ? AND status = 'held'`, req.PaymentID)
 		if err != nil {
-			return CancelResult{}, fmt.Errorf("cancelar transação %s: %w", paymentID, err)
+			return CancelResult{}, fmt.Errorf("cancelar transação %s: %w", req.PaymentID, err)
 		}
 		n, err := res.RowsAffected()
 		if err != nil {
-			return CancelResult{}, fmt.Errorf("cancelar transação %s: %w", paymentID, err)
+			return CancelResult{}, fmt.Errorf("cancelar transação %s: %w", req.PaymentID, err)
 		}
 		if n == 0 {
 			return refuse(domain.CancelNotHeld)

@@ -43,8 +43,8 @@ type Store interface {
 	Customer(ctx context.Context, managerID string, id domain.CustomerID) (store.Customer, error)
 	Payment(ctx context.Context, managerID string, id domain.PaymentID) (store.Payment, error)
 	RecentPayments(ctx context.Context, managerID string, customerID domain.CustomerID, limit int) ([]store.Payment, error)
-	CancelHeldPayment(ctx context.Context, managerID string, caseID domain.CaseID, paymentID domain.PaymentID, key domain.IdempotencyKey) (store.CancelResult, bool, error)
-	RecordCase(ctx context.Context, managerID string, caseID domain.CaseID, resolution domain.CaseResolution, notes string, key domain.IdempotencyKey) (store.RecordResult, bool, error)
+	CancelHeldPayment(ctx context.Context, managerID string, req store.CancelRequest, key domain.IdempotencyKey) (store.CancelResult, bool, error)
+	RecordCase(ctx context.Context, managerID string, req store.RecordRequest, key domain.IdempotencyKey) (store.RecordResult, bool, error)
 }
 
 // NewServer monta o servidor MCP com as tools e o log por chamada.

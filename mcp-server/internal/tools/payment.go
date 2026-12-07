@@ -116,7 +116,8 @@ func (h handlers) cancelHeldPayment(ctx context.Context, req *mcp.CallToolReques
 	if err != nil {
 		return nil, cancelOutput{}, err
 	}
-	r, replayed, err := h.store.CancelHeldPayment(ctx, sub, in.CaseID, in.PaymentID, in.IdempotencyKey)
+	r, replayed, err := h.store.CancelHeldPayment(ctx, sub,
+		store.CancelRequest{CaseID: in.CaseID, PaymentID: in.PaymentID}, in.IdempotencyKey)
 	if err != nil {
 		return nil, cancelOutput{}, toolError(ctx, h.logger, "cancel_held_payment", err)
 	}
