@@ -137,7 +137,7 @@ func (r CancelResult) auditOutcome() string { return string(r.Outcome) }
 // usada; aí o resultado é o da primeira chamada.
 func (s *Store) CancelHeldPayment(ctx context.Context, managerID string, req CancelRequest, key domain.IdempotencyKey) (CancelResult, bool, error) {
 	e := effect{tool: "cancel_held_payment", managerID: managerID, key: key}
-	return runEffect(ctx, s, e, req, func(tx *sql.Tx) (CancelResult, error) {
+	return runEffect(ctx, s, e, req, func(tx *sql.Tx, _ time.Time) (CancelResult, error) {
 		c, err := lookupCase(ctx, tx, managerID, req.CaseID)
 		if err != nil {
 			return CancelResult{}, err

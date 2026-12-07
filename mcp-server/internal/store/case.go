@@ -105,7 +105,7 @@ func (r RecordResult) auditOutcome() string { return string(r.Outcome) }
 // case_closed, e não erro: o primeiro registro continua valendo.
 func (s *Store) RecordCase(ctx context.Context, managerID string, req RecordRequest, key domain.IdempotencyKey) (RecordResult, bool, error) {
 	e := effect{tool: "record_case", managerID: managerID, key: key}
-	return runEffect(ctx, s, e, req, func(tx *sql.Tx) (RecordResult, error) {
+	return runEffect(ctx, s, e, req, func(tx *sql.Tx, now time.Time) (RecordResult, error) {
 		c, err := lookupCase(ctx, tx, managerID, req.CaseID)
 		if err != nil {
 			return RecordResult{}, err
@@ -117,7 +117,7 @@ func (s *Store) RecordCase(ctx context.Context, managerID string, req RecordRequ
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO case_records (case_id, manager_id, outcome, notes, recorded_at)
 			VALUES (?, ?, ?, ?, ?)`,
-			req.CaseID, managerID, req.Outcome, req.Notes, formatTime(s.clock.Now()),
+			req.CaseID, managerID, req.Outcome, req.Notes, formatTime(now),
 		); err != nil {
 			return RecordResult{}, fmt.Errorf("registrar caso %s: %w", req.CaseID, err)
 		}

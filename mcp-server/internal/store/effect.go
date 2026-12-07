@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/domain"
 )
@@ -46,7 +47,10 @@ type auditable interface {
 // um cancelamento que deu certo devolve cancelled, e não not_held. Um erro de
 // apply (não encontrado, falha do banco) desfaz a transação e não consome a
 // chave.
-func runEffect[Req request, R auditable](ctx context.Context, s *Store, e effect, req Req, apply func(*sql.Tx) (R, error)) (result R, replayed bool, err error) {
+//
+// O instante é lido uma vez e passado a apply: tudo o que a transação grava
+// (o efeito, a chave e a auditoria) leva o mesmo horário.
+func runEffect[Req request, R auditable](ctx context.Context, s *Store, e effect, req Req, apply func(tx *sql.Tx, now time.Time) (R, error)) (result R, replayed bool, err error) {
 	hash, err := requestHash(e.tool, req)
 	if err != nil {
 		return result, false, err
@@ -60,6 +64,9 @@ func runEffect[Req request, R auditable](ctx context.Context, s *Store, e effect
 		return result, false, fmt.Errorf("%s: abrir transação: %w", e.tool, err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// Lido depois do BEGIN, que pode esperar o lock: o horário é o da
+	// transação que de fato grava.
+	now := s.clock.Now()
 
 	var gotManager, gotHash, response string
 	err = tx.QueryRowContext(ctx, `
@@ -76,7 +83,7 @@ func runEffect[Req request, R auditable](ctx context.Context, s *Store, e effect
 		}
 		replayed = true
 	case errors.Is(err, sql.ErrNoRows):
-		if result, err = apply(tx); err != nil {
+		if result, err = apply(tx, now); err != nil {
 			return result, false, err
 		}
 		raw, err := json.Marshal(result)
@@ -86,7 +93,7 @@ func runEffect[Req request, R auditable](ctx context.Context, s *Store, e effect
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO idempotency_keys (idempotency_key, manager_id, tool, request_hash, response, created_at)
 			VALUES (?, ?, ?, ?, ?, ?)`,
-			e.key, e.managerID, e.tool, hash, string(raw), formatTime(s.clock.Now()),
+			e.key, e.managerID, e.tool, hash, string(raw), formatTime(now),
 		); err != nil {
 			return result, false, fmt.Errorf("%s: gravar chave: %w", e.tool, err)
 		}
@@ -99,7 +106,7 @@ func runEffect[Req request, R auditable](ctx context.Context, s *Store, e effect
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO audit_log (created_at, manager_id, tool, case_id, payment_id, idempotency_key, outcome, replayed)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		formatTime(s.clock.Now()), e.managerID, e.tool, caseID, paymentID, e.key, result.auditOutcome(), replayed,
+		formatTime(now), e.managerID, e.tool, caseID, paymentID, e.key, result.auditOutcome(), replayed,
 	); err != nil {
 		return result, false, fmt.Errorf("%s: gravar auditoria: %w", e.tool, err)
 	}
