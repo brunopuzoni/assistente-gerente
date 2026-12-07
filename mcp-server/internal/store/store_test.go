@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"io/fs"
 	"path/filepath"
 	"testing"
 )
@@ -20,7 +21,7 @@ func openMemory(t *testing.T) *sql.DB {
 func TestOpenAppliesMigrations(t *testing.T) {
 	db := openMemory(t)
 
-	for _, table := range []string{"managers", "customers", "payments", "payment_alerts", "cases", "case_messages"} {
+	for _, table := range []string{"managers", "customers", "payments", "payment_alerts", "cases", "case_messages", "case_records", "idempotency_keys", "audit_log"} {
 		t.Run(table, func(t *testing.T) {
 			var n int
 			err := db.QueryRowContext(t.Context(),
@@ -42,8 +43,12 @@ func TestMigrateTwiceAppliesOnce(t *testing.T) {
 	if err := migrate(t.Context(), db); err != nil {
 		t.Fatalf("segunda migração: %v", err)
 	}
-	if got := countMigrations(t.Context(), t, db); got != 1 {
-		t.Errorf("schema_migrations tem %d linhas, quero 1", got)
+	entries, err := fs.ReadDir(migrations, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countMigrations(t.Context(), t, db); got != len(entries) {
+		t.Errorf("schema_migrations tem %d linhas, quero %d", got, len(entries))
 	}
 }
 
@@ -82,4 +87,25 @@ func countMigrations(ctx context.Context, t *testing.T, db *sql.DB) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// A auditoria só aceita INSERT: o banco recusa alterar ou apagar uma linha.
+func TestAuditLogIsAppendOnly(t *testing.T) {
+	db := openMemory(t)
+	if _, err := db.ExecContext(t.Context(), `
+		INSERT INTO audit_log (created_at, manager_id, tool, case_id, idempotency_key, outcome, replayed)
+		VALUES ('2026-12-11T17:30:00Z', 'G001', 'record_case', 'case_01', 'k', 'recorded', 0)`); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, q := range []string{
+		`UPDATE audit_log SET outcome = 'case_closed'`,
+		`DELETE FROM audit_log`,
+	} {
+		t.Run(q, func(t *testing.T) {
+			if _, err := db.ExecContext(t.Context(), q); err == nil {
+				t.Fatal("o banco aceitou mudar a auditoria")
+			}
+		})
+	}
 }
