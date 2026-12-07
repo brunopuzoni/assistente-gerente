@@ -1,27 +1,11 @@
 import pytest
 
 from assistant import nodes
-from assistant.bank import BankClient
 from assistant.contract import CancelResult, ForCustomer, ForManager, RecordResult
 from assistant.nodes import Deps, GraphStateError
 from assistant.state import CancelProposal, CaseState, CloseRequest, RecordProposal, new_idempotency_key
 from tests.fake_server import FakeData
 from tests.fakes import FakeClassifier, FakeLanguageModel
-
-
-@pytest.fixture
-def classifier() -> FakeClassifier:
-    return FakeClassifier(intents={"Quando o dinheiro cai?": "deadline_question"})
-
-
-@pytest.fixture
-def model() -> FakeLanguageModel:
-    return FakeLanguageModel()
-
-
-@pytest.fixture
-def deps(bank: BankClient, classifier: FakeClassifier, model: FakeLanguageModel) -> Deps:
-    return Deps(bank=bank, classifier=classifier, model=model)
 
 
 async def loaded(deps: Deps, utterance: str | None = None) -> CaseState:

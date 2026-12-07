@@ -47,7 +47,7 @@ O case exige fluxos determinísticos, então o roteamento e os bloqueios precisa
 
 ## Consequências
 
-- Dependências novas: `langgraph` e `langgraph-checkpoint-sqlite`. O `langgraph` traz o `langchain-core` e o `langsmith` como dependências transitivas. Nenhum código do agente os importa. O `langsmith` só envia traces com `LANGSMITH_TRACING` (ou `LANGCHAIN_TRACING_V2`) ligado, e o estado do grafo tem dados da cliente, então o agente não pode rodar com essa variável ligada.
+- Dependências novas: `langgraph` e `langgraph-checkpoint-sqlite`. O `langgraph` traz o `langchain-core` e o `langsmith` como dependências transitivas. O agente não usa nada deles: o único import é o tipo `RunnableConfig`, que é o tipo da configuração na própria API do LangGraph (onde vai o `thread_id`). O `langsmith` só envia traces com `LANGSMITH_TRACING` (ou `LANGCHAIN_TRACING_V2`) ligado, e o estado do grafo tem dados da cliente, então o agente não pode rodar com essa variável ligada.
 - **O checkpoint só reconstrói os tipos do estado.** Ler um tipo arbitrário de um checkpoint é um vetor de execução de código. O serializador recebe a lista dos modelos permitidos, derivada das anotações do estado, e um teste confere que todo campo volta com o tipo original.
 - Os nós são testados isoladamente, e o grafo inteiro é testado com o LLM fake, sem chamar a API.
 - **Reversibilidade:** como os nós não dependem do LangGraph, trocar o grafo por um loop próprio custa horas, não dias. Se o framework atrapalhar mais do que ajudar, essa troca é o plano.

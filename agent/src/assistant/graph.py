@@ -1,0 +1,128 @@
+"""O fluxo do atendimento como grafo do LangGraph (ADR 0005).
+
+Cada invoke é uma rodada: a abertura do caso, uma fala do gerente ou um
+pedido de encerramento. O grafo termina ao fim da rodada, e o checkpointer
+guarda o estado entre elas, com thread_id = case_id. O interrupt() fica só
+para a aprovação de uma ação com efeito.
+"""
+
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Protocol
+
+import aiosqlite
+from langchain_core.runnables import RunnableConfig
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.graph.state import CompiledStateGraph
+from langgraph.runtime import Runtime
+
+from assistant import nodes
+from assistant.contract import CaseID
+from assistant.llm import Intent
+from assistant.nodes import Deps
+from assistant.state import CaseState, CloseRequest, checkpoint_serializer
+
+type CaseGraph = CompiledStateGraph[CaseState, Deps, CaseState, CaseState]
+
+INTENT_ROUTES: dict[Intent, str] = {
+    "deadline_question": "draft_reply",
+    "account_question": "draft_reply",
+    "third_party_question": "third_party_reply",
+    "cancel_request": "propose_cancel",
+    "other": "ask_rephrase",
+}
+
+
+def route_round(state: CaseState) -> str:
+    """A abertura do caso termina aqui: o gerente lê os fatos carregados."""
+    if state.get("close") is not None:
+        return "propose_record"
+    if state.get("utterance"):
+        return "classify"
+    return END
+
+
+def route_by_intent(state: CaseState) -> str:
+    """Sem intenção, o classificador falhou e o aviso já está no estado."""
+    intent = state.get("intent")
+    return END if intent is None else INTENT_ROUTES[intent]
+
+
+def route_proposal(state: CaseState) -> str:
+    return "approve" if state.get("proposal") is not None else END
+
+
+def route_approval(state: CaseState) -> str:
+    return "act" if state.get("approved") is True else END
+
+
+def build_graph(checkpointer: BaseCheckpointSaver[str]) -> CaseGraph:
+    g = StateGraph(CaseState, context_schema=Deps)
+    g.add_node("start_round", nodes.start_round)
+    g.add_node("load_case", _with_deps(nodes.load_case))
+    g.add_node("classify", _with_deps(nodes.classify))
+    g.add_node("draft_reply", _with_deps(nodes.draft_reply))
+    g.add_node("third_party_reply", nodes.third_party_reply)
+    g.add_node("ask_rephrase", nodes.ask_rephrase)
+    g.add_node("propose_cancel", nodes.propose_cancel)
+    g.add_node("propose_record", nodes.propose_record)
+    g.add_node("approve", nodes.approve)
+    g.add_node("act", _with_deps(nodes.act))
+
+    g.add_edge(START, "start_round")
+    g.add_edge("start_round", "load_case")
+    g.add_conditional_edges("load_case", route_round, ["classify", "propose_record", END])
+    g.add_conditional_edges("classify", route_by_intent, [*set(INTENT_ROUTES.values()), END])
+    g.add_edge("draft_reply", END)
+    g.add_edge("third_party_reply", END)
+    g.add_edge("ask_rephrase", END)
+    g.add_conditional_edges("propose_cancel", route_proposal, ["approve", END])
+    g.add_edge("propose_record", "approve")
+    g.add_conditional_edges("approve", route_approval, ["act", END])
+    g.add_edge("act", END)
+    return g.compile(checkpointer=checkpointer)
+
+
+class _RuntimeNode(Protocol):
+    def __call__(self, state: CaseState, *, runtime: Runtime[Deps]) -> Awaitable[CaseState]: ...
+
+
+def _with_deps(
+    node: Callable[[CaseState, Deps], Awaitable[CaseState]],
+) -> _RuntimeNode:
+    """Entrega ao nó as dependências do runtime, para ele não depender do LangGraph."""
+
+    # O LangGraph injeta o runtime pelo nome do parâmetro, só por keyword.
+    async def run(state: CaseState, *, runtime: Runtime[Deps]) -> CaseState:
+        return await node(state, runtime.context)
+
+    return run
+
+
+@asynccontextmanager
+async def sqlite_checkpointer(path: Path) -> AsyncIterator[AsyncSqliteSaver]:
+    """O checkpointer em arquivo, com o serializador que só aceita os tipos do estado.
+
+    É o banco do agente, separado do banco do servidor MCP.
+    """
+    async with aiosqlite.connect(path) as conn:
+        saver = AsyncSqliteSaver(conn, serde=checkpoint_serializer())
+        await saver.setup()
+        yield saver
+
+
+def thread_config(case_id: CaseID) -> RunnableConfig:
+    """O case_id é o thread_id: abrir o mesmo caso retoma o mesmo atendimento."""
+    return {"configurable": {"thread_id": case_id}}
+
+
+def round_input(case_id: CaseID, utterance: str | None = None, close: CloseRequest | None = None) -> CaseState:
+    """A entrada de uma rodada, com os dois campos sempre presentes.
+
+    Um campo omitido manteria o valor da rodada anterior no estado: um
+    encerramento pedido antes voltaria a ser proposto numa fala qualquer.
+    """
+    return {"case_id": case_id, "utterance": utterance, "close": close}

@@ -41,6 +41,7 @@ name = "assistente-agent"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "aiosqlite" },
     { name = "httpx2" },
     { name = "langgraph" },
     { name = "langgraph-checkpoint-sqlite" },
@@ -57,6 +58,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "httpx2", specifier = ">=2.18.0" },
     { name = "langgraph", specifier = ">=1.2.25" },
     { name = "langgraph-checkpoint-sqlite", specifier = ">=3.1.3" },
