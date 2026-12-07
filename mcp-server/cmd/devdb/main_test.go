@@ -43,3 +43,42 @@ func TestResetRequiresPath(t *testing.T) {
 		t.Fatal("reset sem -db foi aceito")
 	}
 }
+
+func TestRelease(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dev.db")
+	clk := clock.Fixed{T: time.Date(2026, 12, 11, 17, 30, 0, 0, time.UTC)}
+	if err := run(t.Context(), []string{"reset", "-db", path}, &bytes.Buffer{}, clk); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		name    string
+		args    []string
+		wantErr bool
+	}{
+		{"transação retida do seed", []string{"release", "-db", path}, false},
+		{"já liberada", []string{"release", "-db", path, store.SeedPaymentID}, true},
+		{"inexistente", []string{"release", "-db", path, "pay_99"}, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := run(t.Context(), tt.args, &bytes.Buffer{}, clk)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("erro = %v, quero erro: %v", err, tt.wantErr)
+			}
+		})
+	}
+
+	db, err := store.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	var status string
+	if err := db.QueryRowContext(t.Context(), `SELECT status FROM payments WHERE id = ?`, store.SeedPaymentID).Scan(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status != "released" {
+		t.Errorf("status = %q, quero released", status)
+	}
+}

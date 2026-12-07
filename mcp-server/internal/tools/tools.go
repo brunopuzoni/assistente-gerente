@@ -32,15 +32,19 @@ Toda resposta de leitura tem três partes:
 - for_manager: o que só o gerente vê. Nunca repasse for_manager à cliente, nem com outras palavras.
 Dados restritos não saem deste servidor.
 
+cancel_held_payment e record_case mudam dados: só são chamadas depois da aprovação explícita do gerente, com a idempotency_key gerada junto com a proposta. Uma recusa (not_held, over_limit...) é resultado, não erro.
+
 Comece por get_handoff com o case_id do atendimento e use os ids de for_manager nas outras tools.
 Um id fora da carteira do gerente responde "não encontrado", igual a um id inexistente. Não tente adivinhar outros ids.`
 
-// Store é o que as tools de leitura usam dos sistemas simulados.
+// Store é o que as tools usam dos sistemas simulados.
 type Store interface {
 	Case(ctx context.Context, managerID string, id domain.CaseID) (store.Case, error)
 	Customer(ctx context.Context, managerID string, id domain.CustomerID) (store.Customer, error)
 	Payment(ctx context.Context, managerID string, id domain.PaymentID) (store.Payment, error)
 	RecentPayments(ctx context.Context, managerID string, customerID domain.CustomerID, limit int) ([]store.Payment, error)
+	CancelHeldPayment(ctx context.Context, managerID string, req store.CancelRequest, key domain.IdempotencyKey) (store.CancelResult, bool, error)
+	RecordCase(ctx context.Context, managerID string, req store.RecordRequest, key domain.IdempotencyKey) (store.RecordResult, bool, error)
 }
 
 // NewServer monta o servidor MCP com as tools e o log por chamada.
@@ -95,6 +99,16 @@ func registerTools(s *mcp.Server, h handlers) error {
 			Description: "As transações mais recentes da cliente, para perguntas sobre a conta. Para uma transação específica, prefira get_payment." + audience,
 			Annotations: readOnly,
 		}, h.listRecentPayments),
+		addTool(s, &mcp.Tool{
+			Name:        "cancel_held_payment",
+			Description: "Cancela a transação retida do caso, e o valor volta para a cliente. Só depois da aprovação explícita do gerente. O servidor confere o caso aberto, a titularidade, a alçada e se a transação ainda está retida; uma recusa volta em outcome, com o estado real em current_status. Repita a mesma idempotency_key numa nova tentativa.",
+			Annotations: &mcp.ToolAnnotations{DestructiveHint: new(true), IdempotentHint: true, OpenWorldHint: new(false)},
+		}, h.cancelHeldPayment),
+		addTool(s, &mcp.Tool{
+			Name:        "record_case",
+			Description: "Registra o desfecho do atendimento e encerra o caso. Só depois da aprovação explícita do gerente. As notes são só para o gerente. Depois do registro, cancel_held_payment nesse caso devolve case_closed. Repita a mesma idempotency_key numa nova tentativa.",
+			Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
+		}, h.recordCase),
 	)
 }
 
@@ -104,6 +118,7 @@ var (
 	errNotFound   = errors.New("não encontrado")
 	errInternal   = errors.New("falha interna ao consultar os dados; tente de novo")
 	errNoIdentity = errors.New("chamada sem identidade do gerente")
+	errKeyReused  = errors.New("idempotency_key já usada com outra entrada; gere uma chave nova para uma ação nova")
 )
 
 // managerID lê o gerente do token validado pelo middleware de autenticação.
@@ -117,8 +132,11 @@ func managerID(req *mcp.CallToolRequest) (string, error) {
 // toolError troca o erro do store pelo texto que pode sair do servidor. O
 // detalhe de uma falha de verdade fica só no log.
 func toolError(ctx context.Context, logger *slog.Logger, tool string, err error) error {
-	if errors.Is(err, store.ErrNotFound) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
 		return errNotFound
+	case errors.Is(err, store.ErrKeyReused):
+		return errKeyReused
 	}
 	logger.ErrorContext(ctx, "falha na tool", "tool", tool, "err", err)
 	return errInternal

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -27,21 +28,8 @@ type Message struct {
 
 // Case devolve o atendimento com a conversa em ordem.
 func (s *Store) Case(ctx context.Context, managerID string, id domain.CaseID) (Case, error) {
-	var (
-		c        Case
-		openedAt string
-	)
-	err := s.db.QueryRowContext(ctx, `
-		SELECT c.id, c.customer_id, c.payment_id, c.status, c.opened_at
-		FROM cases c
-		JOIN customers cu ON cu.id = c.customer_id
-		WHERE c.id = ? AND cu.manager_id = ?`,
-		id, managerID,
-	).Scan(&c.ID, &c.CustomerID, &c.PaymentID, &c.Status, &openedAt)
+	c, err := lookupCase(ctx, s.db, managerID, id)
 	if err != nil {
-		return Case{}, notFound(fmt.Sprintf("caso %s", id), err)
-	}
-	if c.OpenedAt, err = parseTime(openedAt); err != nil {
 		return Case{}, err
 	}
 
@@ -71,4 +59,73 @@ func (s *Store) Case(ctx context.Context, managerID string, id domain.CaseID) (C
 		return Case{}, fmt.Errorf("mensagens do caso %s: %w", id, err)
 	}
 	return c, nil
+}
+
+// lookupCase é a única consulta de caso com a carteira: toda busca de caso,
+// de leitura ou de efeito, passa por aqui. Devolve o caso sem a conversa.
+func lookupCase(ctx context.Context, q querier, managerID string, id domain.CaseID) (Case, error) {
+	var (
+		c        Case
+		openedAt string
+	)
+	err := q.QueryRowContext(ctx, `
+		SELECT c.id, c.customer_id, c.payment_id, c.status, c.opened_at
+		FROM cases c
+		JOIN customers cu ON cu.id = c.customer_id
+		WHERE c.id = ? AND cu.manager_id = ?`,
+		id, managerID,
+	).Scan(&c.ID, &c.CustomerID, &c.PaymentID, &c.Status, &openedAt)
+	if err != nil {
+		return Case{}, notFound(fmt.Sprintf("caso %s", id), err)
+	}
+	if c.OpenedAt, err = parseTime(openedAt); err != nil {
+		return Case{}, err
+	}
+	return c, nil
+}
+
+// RecordRequest é a entrada de RecordCase, sem a chave.
+type RecordRequest struct {
+	CaseID  domain.CaseID         `json:"case_id"`
+	Outcome domain.CaseResolution `json:"outcome"`
+	Notes   string                `json:"notes"`
+}
+
+func (r RecordRequest) auditRefs() (domain.CaseID, domain.PaymentID) { return r.CaseID, "" }
+
+// RecordResult é o resultado de RecordCase. Vai gravado como a resposta da
+// chave de idempotência, por isso tem tags JSON.
+type RecordResult struct {
+	Outcome domain.RecordOutcome `json:"outcome"`
+}
+
+func (r RecordResult) auditOutcome() string { return string(r.Outcome) }
+
+// RecordCase registra o desfecho e encerra o caso. Um caso já encerrado dá
+// case_closed, e não erro: o primeiro registro continua valendo.
+func (s *Store) RecordCase(ctx context.Context, managerID string, req RecordRequest, key domain.IdempotencyKey) (RecordResult, bool, error) {
+	e := effect{tool: "record_case", managerID: managerID, key: key}
+	return runEffect(ctx, s, e, req, func(tx *sql.Tx, now time.Time) (RecordResult, error) {
+		c, err := lookupCase(ctx, tx, managerID, req.CaseID)
+		if err != nil {
+			return RecordResult{}, err
+		}
+		if c.Status != domain.CaseOpen {
+			return RecordResult{Outcome: domain.RecordCaseClosed}, nil
+		}
+
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO case_records (case_id, manager_id, outcome, notes, recorded_at)
+			VALUES (?, ?, ?, ?, ?)`,
+			req.CaseID, managerID, req.Outcome, req.Notes, formatTime(now),
+		); err != nil {
+			return RecordResult{}, fmt.Errorf("registrar caso %s: %w", req.CaseID, err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE cases SET status = 'closed' WHERE id = ?`, req.CaseID,
+		); err != nil {
+			return RecordResult{}, fmt.Errorf("encerrar caso %s: %w", req.CaseID, err)
+		}
+		return RecordResult{Outcome: domain.RecordDone}, nil
+	})
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/auth"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/clock"
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/store"
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/tools"
 )
@@ -72,7 +73,7 @@ func run(logger *slog.Logger) error {
 	}
 	defer func() { _ = db.Close() }()
 
-	mcpServer, err := tools.NewServer(logger, store.New(db), version)
+	mcpServer, err := tools.NewServer(logger, store.New(db, clock.System{}), version)
 	if err != nil {
 		return err
 	}

@@ -55,7 +55,7 @@ func newEnv(t *testing.T) *env {
 	}
 
 	logger := slog.New(slog.DiscardHandler)
-	server, err := NewServer(logger, store.New(db), "test")
+	server, err := NewServer(logger, store.New(db, clock.Fixed{T: seedNow}), "test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,6 +163,11 @@ func TestInvalidInputIsRejected(t *testing.T) {
 		{"limite acima de 10", "list_recent_payments", map[string]any{"customer_id": store.SeedCustomerID, "limit": 11}},
 		{"limite zero", "list_recent_payments", map[string]any{"customer_id": store.SeedCustomerID, "limit": 0}},
 		{"campo obrigatório ausente", "get_handoff", map[string]any{}},
+		{"chave que não é UUID", "cancel_held_payment", map[string]any{"case_id": store.SeedCaseID, "payment_id": store.SeedPaymentID, "idempotency_key": "abc"}},
+		{"cancelar sem chave", "cancel_held_payment", map[string]any{"case_id": store.SeedCaseID, "payment_id": store.SeedPaymentID}},
+		{"desfecho fora do enum", "record_case", map[string]any{"case_id": store.SeedCaseID, "outcome": "closed", "notes": "x", "idempotency_key": "00000000-0000-4000-8000-000000000001"}},
+		{"notas vazias", "record_case", map[string]any{"case_id": store.SeedCaseID, "outcome": "no_decision", "notes": "", "idempotency_key": "00000000-0000-4000-8000-000000000001"}},
+		{"notas acima de 2.000", "record_case", map[string]any{"case_id": store.SeedCaseID, "outcome": "no_decision", "notes": strings.Repeat("a", 2001), "idempotency_key": "00000000-0000-4000-8000-000000000001"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
