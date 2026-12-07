@@ -98,3 +98,27 @@ func toPaymentOutput(p store.Payment) paymentOutput {
 	}
 	return out
 }
+
+type cancelInput struct {
+	CaseID         domain.CaseID         `json:"case_id"`
+	PaymentID      domain.PaymentID      `json:"payment_id"`
+	IdempotencyKey domain.IdempotencyKey `json:"idempotency_key" jsonschema:"UUID gerado com a proposta da ação; a nova tentativa repete o mesmo"`
+}
+
+type cancelOutput struct {
+	Outcome       domain.CancelOutcome `json:"outcome"`
+	CurrentStatus domain.PaymentStatus `json:"current_status" jsonschema:"o estado da transação depois da chamada"`
+	Replayed      bool                 `json:"replayed" jsonschema:"true quando é a repetição de uma chave já usada, com o resultado da primeira chamada"`
+}
+
+func (h handlers) cancelHeldPayment(ctx context.Context, req *mcp.CallToolRequest, in cancelInput) (*mcp.CallToolResult, cancelOutput, error) {
+	sub, err := managerID(req)
+	if err != nil {
+		return nil, cancelOutput{}, err
+	}
+	r, replayed, err := h.store.CancelHeldPayment(ctx, sub, in.CaseID, in.PaymentID, in.IdempotencyKey)
+	if err != nil {
+		return nil, cancelOutput{}, toolError(ctx, h.logger, "cancel_held_payment", err)
+	}
+	return nil, cancelOutput{Outcome: r.Outcome, CurrentStatus: r.CurrentStatus, Replayed: replayed}, nil
+}

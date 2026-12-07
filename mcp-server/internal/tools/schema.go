@@ -16,6 +16,9 @@ type paymentsLimit int
 
 const defaultPaymentsLimit paymentsLimit = 5
 
+// caseNotes são as notas do gerente no registro do caso.
+type caseNotes string
+
 // typeSchemas acrescenta aos tipos do domínio as restrições do contrato. A
 // inferência das structs dá só tipo, obrigatoriedade e descrição. Com estas
 // restrições no schema, o SDK recusa a entrada inválida antes do handler e
@@ -28,6 +31,14 @@ var typeSchemas = map[reflect.Type]*jsonschema.Schema{
 	reflect.TypeFor[domain.CaseStatus]():    enumSchema(domain.CaseOpen, domain.CaseClosed),
 	reflect.TypeFor[domain.AccountStatus](): enumSchema(domain.AccountActive, domain.AccountBlocked),
 	reflect.TypeFor[domain.MessageAuthor](): enumSchema(domain.AuthorCustomer, domain.AuthorApp),
+	reflect.TypeFor[domain.IdempotencyKey](): {
+		Type:    "string",
+		Pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+	},
+	reflect.TypeFor[domain.CancelOutcome]():  enumSchema(domain.CancelOutcomes...),
+	reflect.TypeFor[domain.CaseResolution](): enumSchema(domain.ResolutionPaymentKept, domain.ResolutionPaymentCancelled, domain.ResolutionNoDecision),
+	reflect.TypeFor[domain.RecordOutcome]():  enumSchema(domain.RecordDone, domain.RecordCaseClosed),
+	reflect.TypeFor[caseNotes]():             {Type: "string", MinLength: new(1), MaxLength: new(2000)},
 	reflect.TypeFor[paymentsLimit](): {
 		Type:    "integer",
 		Minimum: new(float64(1)),

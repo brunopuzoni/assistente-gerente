@@ -61,3 +61,27 @@ func (h handlers) getHandoff(ctx context.Context, req *mcp.CallToolRequest, in c
 		},
 	}, nil
 }
+
+type recordInput struct {
+	CaseID         domain.CaseID         `json:"case_id"`
+	Outcome        domain.CaseResolution `json:"outcome" jsonschema:"o desfecho do atendimento"`
+	Notes          caseNotes             `json:"notes" jsonschema:"notas do gerente, de 1 a 2.000 caracteres; não vão à cliente"`
+	IdempotencyKey domain.IdempotencyKey `json:"idempotency_key" jsonschema:"UUID gerado com a proposta da ação; a nova tentativa repete o mesmo"`
+}
+
+type recordOutput struct {
+	Outcome  domain.RecordOutcome `json:"outcome" jsonschema:"case_closed quando o caso já estava encerrado"`
+	Replayed bool                 `json:"replayed" jsonschema:"true quando é a repetição de uma chave já usada, com o resultado da primeira chamada"`
+}
+
+func (h handlers) recordCase(ctx context.Context, req *mcp.CallToolRequest, in recordInput) (*mcp.CallToolResult, recordOutput, error) {
+	sub, err := managerID(req)
+	if err != nil {
+		return nil, recordOutput{}, err
+	}
+	r, replayed, err := h.store.RecordCase(ctx, sub, in.CaseID, in.Outcome, string(in.Notes), in.IdempotencyKey)
+	if err != nil {
+		return nil, recordOutput{}, toolError(ctx, h.logger, "record_case", err)
+	}
+	return nil, recordOutput{Outcome: r.Outcome, Replayed: replayed}, nil
+}
