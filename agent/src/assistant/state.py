@@ -9,7 +9,6 @@ import types
 from typing import (
     Annotated,
     Literal,
-    NotRequired,
     TypeAliasType,
     TypedDict,
     Union,
@@ -83,27 +82,33 @@ class SuggestedReply(_Model):
     source: Literal["llm", "fixed"]
 
 
-class CaseState(TypedDict):
-    """O estado do grafo. Só case_id é obrigatório: é a entrada da primeira rodada."""
+class CaseState(TypedDict, total=False):
+    """O estado do grafo, e também o tipo do que cada nó devolve.
+
+    Todos os campos são opcionais porque um nó devolve só o que mudou, e o
+    grafo faz o merge. Com o tipo, o mypy recusa um campo com nome errado.
+    """
 
     case_id: CaseID
 
     # Contexto do caso, carregado na primeira rodada.
-    handoff: NotRequired[Handoff]
-    customer: NotRequired[Customer]
-    payment: NotRequired[Payment]
+    handoff: Handoff
+    customer: Customer
+    # Relida a cada rodada: o antifraude pode liberar a transação no meio
+    # do atendimento.
+    payment: Payment
 
     # Entrada da rodada: uma fala do gerente ou um pedido de encerramento.
-    utterance: NotRequired[str | None]
-    close: NotRequired[CloseRequest | None]
+    utterance: str | None
+    close: CloseRequest | None
 
     # Saída da rodada.
-    intent: NotRequired[Intent | None]
-    reply: NotRequired[SuggestedReply | None]
-    notice: NotRequired[str | None]
-    proposal: NotRequired[Proposal | None]
-    approved: NotRequired[bool | None]
-    result: NotRequired[CancelResult | RecordResult | None]
+    intent: Intent | None
+    reply: SuggestedReply | None
+    notice: str | None
+    proposal: Proposal | None
+    approved: bool | None
+    result: CancelResult | RecordResult | None
 
 
 def _models_in(annotation: object) -> set[type[BaseModel]]:
@@ -111,7 +116,7 @@ def _models_in(annotation: object) -> set[type[BaseModel]]:
         return {annotation}
     if isinstance(annotation, TypeAliasType):
         return _models_in(annotation.__value__)
-    if get_origin(annotation) in (Union, types.UnionType, NotRequired, Annotated):
+    if get_origin(annotation) in (Union, types.UnionType, Annotated):
         return set().union(*(_models_in(arg) for arg in get_args(annotation)))
     return set()
 
