@@ -1,4 +1,4 @@
-"""Respostas das tools de leitura, como em docs/contrato-das-tools.md.
+"""Entradas e respostas das tools, como em docs/contrato-das-tools.md.
 
 Cada seção de audiência é um tipo próprio, derivado de ForCustomer ou de
 ForManager. Quem redige a fala para a cliente recebe só ForCustomer, então
@@ -20,6 +20,9 @@ type PaymentID = Annotated[str, StringConstraints(pattern=r"^pay_[A-Za-z0-9]{1,3
 # contrato, não algo a converter em silêncio.
 type Cents = Annotated[int, Strict(), Field(ge=0)]
 type PaymentStatus = Literal["held", "released", "cancelled", "returned"]
+type CaseResolution = Literal["payment_kept", "payment_cancelled", "no_decision"]
+# Notas do gerente: audiência gerente, limite do schema do servidor.
+type CaseNotes = Annotated[str, StringConstraints(min_length=1, max_length=2000)]
 
 
 class _Model(BaseModel):
@@ -103,3 +106,18 @@ class RecentPayments(_Model):
 
     customer_id: CustomerID
     payments: tuple[Payment, ...]
+
+
+class CancelResult(_Model):
+    """Saída de cancel_held_payment. Uma recusa é resultado, não erro."""
+
+    outcome: Literal["cancelled", "not_held", "over_limit", "case_closed", "not_in_case"]
+    current_status: PaymentStatus
+    replayed: bool
+
+
+class RecordResult(_Model):
+    """Saída de record_case."""
+
+    outcome: Literal["recorded", "case_closed"]
+    replayed: bool

@@ -1,5 +1,6 @@
 import socket
 from typing import Any
+from uuid import UUID
 
 import httpx2
 import pytest
@@ -14,7 +15,7 @@ from assistant.bank import (
     _BearerAuth,  # pyright: ignore[reportPrivateUsage]
 )
 from assistant.config import Settings
-from assistant.contract import ForCustomer, ForManager
+from assistant.contract import CancelResult, ForCustomer, ForManager, RecordResult
 from tests.fake_server import FakeData
 
 
@@ -128,3 +129,49 @@ async def test_server_down_is_unavailable() -> None:
     with pytest.raises(UnavailableError):
         async with BankClient.connect(settings) as bank:
             await bank.get_handoff("case_01")
+
+
+KEY = UUID("7f9c2b1e-5d4a-4c3e-9b8f-1a2b3c4d5e6f")
+
+
+@pytest.mark.anyio
+async def test_cancel_sends_the_key_as_text_and_reads_the_result(bank: BankClient, data: FakeData) -> None:
+    result = await bank.cancel_held_payment("case_01", "pay_01", KEY)
+
+    assert result == CancelResult(outcome="cancelled", current_status="cancelled", replayed=False)
+    assert data.effects("cancel_held_payment") == [
+        {"case_id": "case_01", "payment_id": "pay_01", "idempotency_key": str(KEY)}
+    ]
+
+
+@pytest.mark.anyio
+async def test_cancel_refusal_is_a_result_not_an_error(bank: BankClient, data: FakeData) -> None:
+    data.payments["pay_01"]["for_manager"] = {"status": "released"}
+
+    result = await bank.cancel_held_payment("case_01", "pay_01", KEY)
+
+    assert result.outcome == "not_held"
+    assert result.current_status == "released"
+
+
+@pytest.mark.anyio
+async def test_cancel_repeated_with_the_same_key_replays_the_first_result(bank: BankClient) -> None:
+    first = await bank.cancel_held_payment("case_01", "pay_01", KEY)
+    again = await bank.cancel_held_payment("case_01", "pay_01", KEY)
+
+    assert first.outcome == again.outcome == "cancelled"
+    assert again.replayed
+
+
+@pytest.mark.anyio
+async def test_record_case_closes_the_case(bank: BankClient, data: FakeData) -> None:
+    result = await bank.record_case("case_01", "payment_kept", "Cliente decidiu aguardar a análise.", KEY)
+
+    assert result == RecordResult(outcome="recorded", replayed=False)
+    assert data.cases["case_01"]["for_manager"]["status"] == "closed"
+
+
+@pytest.mark.anyio
+async def test_effect_on_a_missing_case_is_not_found(bank: BankClient) -> None:
+    with pytest.raises(NotFoundError):
+        await bank.cancel_held_payment("case_99", "pay_01", KEY)

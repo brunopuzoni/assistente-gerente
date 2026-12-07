@@ -1,8 +1,9 @@
-"""Cliente das tools de leitura do servidor MCP, os sistemas do banco na POC."""
+"""Cliente das tools do servidor MCP, os sistemas do banco na POC."""
 
 from collections.abc import AsyncIterator, Generator
 from contextlib import asynccontextmanager
 from typing import Any, Self
+from uuid import UUID
 
 import httpx2
 from mcp import Client, MCPError
@@ -12,13 +13,17 @@ from pydantic import BaseModel, SecretStr, ValidationError
 
 from assistant.config import Settings
 from assistant.contract import (
+    CancelResult,
     CaseID,
+    CaseNotes,
+    CaseResolution,
     Customer,
     CustomerID,
     Handoff,
     Payment,
     PaymentID,
     RecentPayments,
+    RecordResult,
 )
 
 # A versão sem sessão nem initialize: cada requisição é independente, como no
@@ -72,7 +77,7 @@ class _BearerAuth(httpx2.Auth):
 
 
 class BankClient:
-    """As tools de leitura do servidor MCP, com as respostas já validadas pelo contrato."""
+    """As tools do servidor MCP, com as respostas já validadas pelo contrato."""
 
     def __init__(self, client: Client) -> None:
         self._client = client
@@ -122,6 +127,16 @@ class BankClient:
         if limit is not None:
             args["limit"] = limit
         return await self._call("list_recent_payments", args, RecentPayments)
+
+    async def cancel_held_payment(self, case_id: CaseID, payment_id: PaymentID, idempotency_key: UUID) -> CancelResult:
+        args = {"case_id": case_id, "payment_id": payment_id, "idempotency_key": str(idempotency_key)}
+        return await self._call("cancel_held_payment", args, CancelResult)
+
+    async def record_case(
+        self, case_id: CaseID, outcome: CaseResolution, notes: CaseNotes, idempotency_key: UUID
+    ) -> RecordResult:
+        args = {"case_id": case_id, "outcome": outcome, "notes": notes, "idempotency_key": str(idempotency_key)}
+        return await self._call("record_case", args, RecordResult)
 
     async def _call[M: BaseModel](self, tool: str, args: dict[str, Any], model: type[M]) -> M:
         result = await self._client.call_tool(tool, args)
