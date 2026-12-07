@@ -12,8 +12,9 @@ CREATE TABLE case_records (
 -- Uma linha por chave usada, gravada na mesma transação do efeito. A resposta
 -- fica guardada para que a repetição devolva o primeiro resultado sem aplicar
 -- o efeito de novo. request_hash é o SHA-256 da tool e da entrada: basta para
--- recusar a mesma chave com outra entrada, e a entrada em si fica na
--- auditoria e nas tabelas do efeito.
+-- recusar a mesma chave com outra entrada, sem uma segunda cópia das notas do
+-- gerente. A entrada aceita fica nas tabelas do efeito, e os ids, na
+-- auditoria. A entrada de uma recusa não é guardada, só o resultado.
 CREATE TABLE idempotency_keys (
     idempotency_key TEXT PRIMARY KEY,
     manager_id      TEXT NOT NULL REFERENCES managers (id),
