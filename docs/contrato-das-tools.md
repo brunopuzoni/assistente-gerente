@@ -23,7 +23,7 @@ O que o servidor expõe ao agente: a entrada e a saída exatas de cada tool, as 
 | Tipo | Formato | Exemplo |
 |---|---|---|
 | `CaseID`, `CustomerID`, `PaymentID`, `PassageID` | string com prefixo `case_`, `cus_`, `pay_` e `gdn_`, seguido de 1 a 32 letras ou dígitos | `"pay_01"` |
-| `IdempotencyKey` | UUID em texto | `"7f9c2b1e-5d4a-4c3e-9b8f-1a2b3c4d5e6f"` |
+| `IdempotencyKey` | UUID em texto. O agente gera sempre a versão 4 (aleatória): a chave só precisa ser única, e nada depende da ordem em que as chaves nascem | `"7f9c2b1e-5d4a-4c3e-9b8f-1a2b3c4d5e6f"` |
 | `DateTime` | RFC 3339, com fuso | `"2026-12-05T14:00:00-03:00"` |
 | `Date` | `AAAA-MM-DD` | `"2014-03-10"` |
 | `Cents` | inteiro ≥ 0, valor em centavos, sem ponto flutuante | `350000` (R$ 3.500,00) |
