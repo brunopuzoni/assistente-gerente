@@ -28,28 +28,30 @@ Cada dado que o servidor MCP devolve vem classificado pela audiência que pode v
 
 O agente usa tudo o que o gerente pode ver para montar o contexto, mas redige a fala sugerida **só com dados `cliente`**. Um verificador em código confere que nada de fora vazou. Essa regra não depende do LLM obedecer a um prompt.
 
-## Arquitetura (planejada)
+## Arquitetura
 
-- **Servidor MCP em Go:** os "sistemas do banco", com dados fictícios, cálculos de domínio e a classificação por audiência.
-- **Agente em Python:** um fluxo determinístico em etapas. O código escolhe o roteiro, monta os fatos, aplica os bloqueios e verifica a saída. O LLM resume, interpreta e redige.
-- **Gerente no controle, servidor como última barreira:** toda ação com efeito, como cancelar a transação retida, exige a aprovação explícita do gerente. O servidor ainda valida as pré-condições por conta própria.
+- **Servidor MCP em Go** (`mcp-server/`, pronto): os "sistemas do banco" em SQLite, com dados fictícios. Expõe as tools de leitura, com a audiência na estrutura da resposta, e as tools com efeito (`cancel_held_payment`, `record_case`), com pré-condições, idempotência e auditoria. O [contrato das tools](docs/contrato-das-tools.md) descreve cada uma.
+- **Agente em Python** (`agent/`, em construção): hoje, o cliente MCP tipado por audiência e um CLI que abre o caso. A seguir, um fluxo determinístico em etapas no LangGraph: o código escolhe o roteiro, monta os fatos, aplica os bloqueios e verifica a saída, e o LLM resume, interpreta e redige.
+- **Gerente no controle, servidor como última barreira:** toda ação com efeito exige a aprovação explícita do gerente no agente. O servidor ainda valida as pré-condições por conta própria: caso aberto, titularidade, alçada e a transação ainda retida no instante da escrita.
 
-O detalhamento entra nos ADRs conforme o código for chegando.
+As decisões estão nos [ADRs](docs/adr/).
 
 ## Como rodar
 
-Requer Go 1.27 e, para o `make mcp-lint`, o [golangci-lint](https://golangci-lint.run) v2. Rode `make` para ver todos os alvos.
+Requer Go 1.27, [uv](https://docs.astral.sh/uv/) para o agente e, para o `make mcp-lint`, o [golangci-lint](https://golangci-lint.run) v2. Rode `make` para ver todos os alvos.
 
 ```bash
 make dev-keys                     # par de chaves Ed25519 em .dev/ (uma vez)
 make db-reset                     # banco SQLite em .dev/ com o caso da demo
 make mcp-run                      # servidor MCP em http://localhost:8080/mcp
 export MCP_TOKEN=$(make dev-token SUB=G001)
+make agent-run                    # abre o caso case_01 no agente
+make db-release                   # simula o antifraude liberando o PIX retido
 ```
 
 O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 30 minutos e é emitido pelo `devtoken`, um emissor **só para desenvolvimento** que faz o papel do provedor de identidade ([ADR 0003](docs/adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)).
 
-A CI roda em todo PR as mesmas checagens do `make mcp-lint` e do `make mcp-test`.
+A CI roda em todo PR três jobs: o servidor (`make mcp-lint` e `make mcp-test`), o agente (`make agent-lint` e `make agent-test`) e o e2e (`make agent-e2e`), que sobe o servidor Go com o seed e roda o agente contra ele.
 
 ## Documentação
 

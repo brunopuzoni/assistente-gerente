@@ -286,7 +286,9 @@ O texto de um erro da tool chega ao cliente MCP e, no passo com autonomia, ao LL
 ## Auditoria e telemetria
 
 - Toda chamada gera uma linha de log: `tool`, `sub`, `duration_ms`, `outcome` e a versão do servidor. Argumentos de texto livre (`notes`) entram só pelo tamanho.
-- As tools com efeito também gravam na tabela de auditoria (append-only): quem, o quê, quando, a chave de idempotência e o resultado, inclusive as recusas (`not_held`, `over_limit` etc.).
+- As tools com efeito também gravam na tabela de auditoria (append-only): quem, o quê, quando, a chave de idempotência e o resultado, inclusive as recusas (`not_held`, `over_limit` etc.) e as repetições (`replayed`). O banco recusa alterar ou apagar uma linha da auditoria.
+- "Não encontrado" e a chave repetida com outra entrada são erros: não gastam a chave e não entram na auditoria, só na linha de log.
+- A chave guarda o SHA-256 da tool e da entrada, e não a entrada: basta para recusar a repetição com outra entrada, e a entrada já está na auditoria e nas tabelas do efeito.
 
 ## Como o contrato é testado
 
