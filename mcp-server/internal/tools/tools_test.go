@@ -55,7 +55,7 @@ func newEnv(t *testing.T) *env {
 	}
 
 	logger := slog.New(slog.DiscardHandler)
-	server, err := NewServer(logger, store.New(db), "test")
+	server, err := NewServer(logger, store.New(db, clock.Fixed{T: seedNow}), "test")
 	if err != nil {
 		t.Fatal(err)
 	}

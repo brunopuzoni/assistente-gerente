@@ -13,7 +13,7 @@ func seededStore(t *testing.T) *Store {
 	if err := Seed(t.Context(), db, clock.Fixed{T: seedNow}); err != nil {
 		t.Fatalf("Seed: %v", err)
 	}
-	return New(db)
+	return New(db, clock.Fixed{T: seedNow})
 }
 
 // Para quem não é da carteira, o que existe e o que não existe dão o mesmo

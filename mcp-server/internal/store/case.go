@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -71,4 +72,58 @@ func (s *Store) Case(ctx context.Context, managerID string, id domain.CaseID) (C
 		return Case{}, fmt.Errorf("mensagens do caso %s: %w", id, err)
 	}
 	return c, nil
+}
+
+// RecordResult é o resultado de RecordCase. Vai gravado como a resposta da
+// chave de idempotência, por isso tem tags JSON.
+type RecordResult struct {
+	Outcome domain.RecordOutcome `json:"outcome"`
+}
+
+func (r RecordResult) auditOutcome() string { return string(r.Outcome) }
+
+// RecordCase registra o desfecho e encerra o caso. Um caso já encerrado dá
+// case_closed, e não erro: o primeiro registro continua valendo.
+func (s *Store) RecordCase(ctx context.Context, managerID string, caseID domain.CaseID, resolution domain.CaseResolution, notes string, key domain.IdempotencyKey) (RecordResult, bool, error) {
+	e := effect{
+		tool:      "record_case",
+		managerID: managerID,
+		key:       key,
+		caseID:    caseID,
+		input: struct {
+			CaseID  domain.CaseID         `json:"case_id"`
+			Outcome domain.CaseResolution `json:"outcome"`
+			Notes   string                `json:"notes"`
+		}{caseID, resolution, notes},
+	}
+	return runEffect(ctx, s, e, func(tx *sql.Tx) (RecordResult, error) {
+		var status domain.CaseStatus
+		err := tx.QueryRowContext(ctx, `
+			SELECT c.status
+			FROM cases c
+			JOIN customers cu ON cu.id = c.customer_id
+			WHERE c.id = ? AND cu.manager_id = ?`,
+			caseID, managerID,
+		).Scan(&status)
+		if err != nil {
+			return RecordResult{}, notFound(fmt.Sprintf("caso %s", caseID), err)
+		}
+		if status != domain.CaseOpen {
+			return RecordResult{Outcome: domain.RecordCaseClosed}, nil
+		}
+
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO case_records (case_id, manager_id, outcome, notes, recorded_at)
+			VALUES (?, ?, ?, ?, ?)`,
+			caseID, managerID, resolution, notes, formatTime(s.clock.Now()),
+		); err != nil {
+			return RecordResult{}, fmt.Errorf("registrar caso %s: %w", caseID, err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE cases SET status = 'closed' WHERE id = ?`, caseID,
+		); err != nil {
+			return RecordResult{}, fmt.Errorf("encerrar caso %s: %w", caseID, err)
+		}
+		return RecordResult{Outcome: domain.RecordDone}, nil
+	})
 }

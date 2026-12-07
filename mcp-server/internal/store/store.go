@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/clock"
+
 	// Registra o driver "sqlite" (Go puro, sem CGO).
 	_ "modernc.org/sqlite"
 )
@@ -23,15 +25,17 @@ const Memory = ":memory:"
 // carteira do gerente: quem chama não consegue distinguir os dois casos.
 var ErrNotFound = errors.New("não encontrado")
 
-// Store lê os sistemas simulados. Toda leitura recebe o gerente e só devolve o
-// que está na carteira dele.
+// Store lê e altera os sistemas simulados. Toda operação recebe o gerente e só
+// alcança o que está na carteira dele.
 type Store struct {
-	db *sql.DB
+	db    *sql.DB
+	clock clock.Clock
 }
 
-// New cria um Store sobre um banco já aberto com Open.
-func New(db *sql.DB) *Store {
-	return &Store{db: db}
+// New cria um Store sobre um banco já aberto com Open. O relógio data o que as
+// ações com efeito gravam.
+func New(db *sql.DB, clk clock.Clock) *Store {
+	return &Store{db: db, clock: clk}
 }
 
 //go:embed migrations/*.sql

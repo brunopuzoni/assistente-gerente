@@ -12,6 +12,9 @@ type (
 	CustomerID string
 	// PaymentID identifica uma transação (pay_...).
 	PaymentID string
+	// IdempotencyKey identifica uma ação com efeito (UUID em texto). Nasce
+	// com a proposta da ação no agente e se repete nas novas tentativas.
+	IdempotencyKey string
 )
 
 // PaymentStatus é o estado da transação.
@@ -35,6 +38,41 @@ type CaseStatus string
 const (
 	CaseOpen   CaseStatus = "open"
 	CaseClosed CaseStatus = "closed"
+)
+
+// CancelOutcome é o resultado de cancel_held_payment. Só cancelled muda a
+// transação; os outros são recusas, devolvidas como resultado e não como erro.
+type CancelOutcome string
+
+// Resultados do cancelamento, na ordem das pré-condições do contrato.
+const (
+	CancelDone       CancelOutcome = "cancelled"
+	CancelCaseClosed CancelOutcome = "case_closed"
+	CancelNotInCase  CancelOutcome = "not_in_case"
+	CancelOverLimit  CancelOutcome = "over_limit"
+	CancelNotHeld    CancelOutcome = "not_held"
+)
+
+// CancelOutcomes lista os resultados válidos do cancelamento.
+var CancelOutcomes = []CancelOutcome{CancelDone, CancelNotHeld, CancelOverLimit, CancelCaseClosed, CancelNotInCase}
+
+// CaseResolution é o desfecho do atendimento que o gerente registra.
+type CaseResolution string
+
+// Desfechos do atendimento.
+const (
+	ResolutionPaymentKept      CaseResolution = "payment_kept"
+	ResolutionPaymentCancelled CaseResolution = "payment_cancelled"
+	ResolutionNoDecision       CaseResolution = "no_decision"
+)
+
+// RecordOutcome é o resultado de record_case.
+type RecordOutcome string
+
+// Resultados do registro.
+const (
+	RecordDone       RecordOutcome = "recorded"
+	RecordCaseClosed RecordOutcome = "case_closed"
 )
 
 // AccountStatus é a situação da conta da cliente.
