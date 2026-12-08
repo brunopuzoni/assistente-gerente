@@ -21,7 +21,7 @@ func openMemory(t *testing.T) *sql.DB {
 func TestOpenAppliesMigrations(t *testing.T) {
 	db := openMemory(t)
 
-	for _, table := range []string{"managers", "customers", "payments", "payment_alerts", "cases", "case_messages", "case_records", "idempotency_keys", "audit_log"} {
+	for _, table := range []string{"managers", "customers", "payments", "payment_alerts", "cases", "case_messages", "case_records", "idempotency_keys", "audit_log", "guidance_passages", "guidance_fts"} {
 		t.Run(table, func(t *testing.T) {
 			var n int
 			err := db.QueryRowContext(t.Context(),
@@ -107,5 +107,51 @@ func TestAuditLogIsAppendOnly(t *testing.T) {
 				t.Fatal("o banco aceitou mudar a auditoria")
 			}
 		})
+	}
+}
+
+// O índice acompanha a tabela pelos triggers: um trecho alterado ou apagado
+// não continua sendo encontrado pelo texto antigo.
+func TestGuidanceIndexFollowsTable(t *testing.T) {
+	db := openMemory(t)
+	ctx := t.Context()
+	matches := func(term string) int {
+		t.Helper()
+		var n int
+		if err := db.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM guidance_fts WHERE guidance_fts MATCH ?`, term,
+		).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	steps := []struct {
+		name, query string
+		term        string
+		want        int
+	}{
+		{"insert", `INSERT INTO guidance_passages (id, audience, title, text) VALUES ('gdn_t1', 'customer', 'Devolução', 'texto antigo')`, "devolucao", 1},
+		{"update", `UPDATE guidance_passages SET title = 'Prazo' WHERE id = 'gdn_t1'`, "devolucao", 0},
+		{"delete", `DELETE FROM guidance_passages WHERE id = 'gdn_t1'`, "prazo", 0},
+	}
+	for _, s := range steps {
+		t.Run(s.name, func(t *testing.T) {
+			if _, err := db.ExecContext(ctx, s.query); err != nil {
+				t.Fatal(err)
+			}
+			if got := matches(s.term); got != s.want {
+				t.Errorf("%q encontrado em %d trechos, quero %d", s.term, got, s.want)
+			}
+		})
+	}
+}
+
+func TestGuidanceAudienceIsChecked(t *testing.T) {
+	db := openMemory(t)
+	_, err := db.ExecContext(t.Context(),
+		`INSERT INTO guidance_passages (id, audience, title, text) VALUES ('gdn_x', 'cliente', 't', 'x')`)
+	if err == nil {
+		t.Fatal("trecho com audiência fora do enum foi aceito")
 	}
 }

@@ -51,7 +51,9 @@ Os trechos restritos existem pelo mesmo motivo dos alertas da transação ([ADR 
 
 O conjunto também inclui perguntas cujo trecho mais relevante é restrito, para provar que ele não aparece. O teste roda com o resto dos testes Go e falha abaixo de um limiar. Qualidade de recuperação vira regressão testada.
 
-**Abstenção com um score mínimo**, calibrado no próprio conjunto rotulado. Abaixo dele, o trecho é descartado. Sem trecho, a resposta é `found: false`, e o agente diz ao gerente que não encontrou na base.
+**Abstenção com um score mínimo e uma cobertura mínima.** Um trecho é descartado se o score ficar abaixo do mínimo, calibrado no conjunto rotulado, ou se tiver menos da metade dos termos da pergunta. Sem trecho, a resposta é `found: false`, e o agente diz ao gerente que não encontrou na base.
+
+A cobertura entrou na implementação. Com o score mínimo sozinho, 11 de 16 perguntas fora da base (cheque especial, segunda via do cartão) ainda recebiam trechos: o BM25 não é comparável entre perguntas, e uma única palavra rara da pergunta dá a um trecho fora do assunto um score maior que o da resposta certa a uma pergunta feita só de palavras comuns da base. Subir o score mínimo calaria a busca nas perguntas mais comuns. Com a cobertura, a abstenção foi de 5 para 15 em 16. O custo foi uma abstenção indevida a mais (de 2 para 3 em 35) e o recall@5 de 0,881 para 0,857. Os dois limites se completam: numa pergunta de um termo, a cobertura é sempre total, e é o score mínimo que corta a coincidência fraca.
 
 **Citações verificadas no agente.** A fala sugerida cita o id de cada trecho que usa. O verificador do agente confere, em código, que cada id citado veio de um `for_customer` recuperado neste atendimento. Uma citação de trecho `gerente`, ou inventada, reprova a fala, como um vazamento.
 
@@ -78,6 +80,7 @@ Com a interface `Retriever` e o conjunto rotulado prontos, a comparação é bar
 
 - Uma migração nova (os trechos e o índice FTS5), o corpus embutido no binário e carregado pelo `make db-reset`, e uma tool a mais no catálogo.
 - O teste de "nenhum restrito sai" passa a cobrir os trechos restritos da base.
+- **Limite conhecido da busca lexical:** uma pergunta com outras palavras para o mesmo assunto ("quanto tempo demora a análise" contra "prazo") fica sem resposta. É o que a busca híbrida resolveria. No agente, o efeito é menor no passo com autonomia, porque o LLM escreve a pergunta da tool e tende a usar o vocabulário da descrição dela.
 - O agente ganha a verificação de citações dentro do verificador de vazamento.
 - O corpus é escrito com apoio de IA e revisado. Como é fictício, uma regra simplificada é aceitável. Uma regra que contradiga o que o app já disse à cliente não é.
 - Em produção, a base viria de um sistema de gestão de conhecimento com a própria classificação, e a interface `Retriever` seria implementada sobre ele.

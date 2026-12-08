@@ -1,0 +1,302 @@
+[
+  {
+    "id": "gdn_ret01",
+    "audience": "customer",
+    "title": "O que significa um PIX em análise",
+    "text": "Um PIX em análise passou por uma verificação de segurança antes de ser concluído. Enquanto a análise não termina, o valor não chega a quem vai receber e continua protegido pelo banco."
+  },
+  {
+    "id": "gdn_ret02",
+    "audience": "customer",
+    "title": "O valor de um PIX em análise não foi perdido",
+    "text": "O dinheiro de um PIX em análise não foi perdido. Se a análise aprovar a transação, o pagamento é concluído. Se não aprovar, o valor volta para a conta de quem pagou."
+  },
+  {
+    "id": "gdn_ret03",
+    "audience": "customer",
+    "title": "Situações de um PIX no app",
+    "text": "No app, um PIX aparece como Em análise enquanto a verificação de segurança não termina, Concluída quando o pagamento chegou a quem recebe, Cancelada quando a cliente desistiu durante a análise e Devolvida quando o valor voltou para a conta dela."
+  },
+  {
+    "id": "gdn_ret04",
+    "audience": "manager",
+    "title": "Por que um PIX fica retido",
+    "text": "A retenção é preventiva: o PIX fica retido quando a análise de segurança identifica risco na transação, que pode estar na origem, no valor ou no destino. A retenção não acusa a cliente de nada e não é um bloqueio da conta dela."
+  },
+  {
+    "id": "gdn_ret05",
+    "audience": "manager",
+    "title": "Retenção não é bloqueio da conta",
+    "text": "Um PIX retido não bloqueia a conta da cliente. Ela continua usando a conta, o cartão e o PIX normalmente. Só o valor da transação retida fica parado até o fim da análise ou até o cancelamento."
+  },
+  {
+    "id": "gdn_prz01",
+    "audience": "customer",
+    "title": "Prazo da análise de segurança",
+    "text": "A análise de segurança de um PIX termina em até 72 horas a partir do pagamento. Quando ela for concluída, a cliente recebe um aviso no app."
+  },
+  {
+    "id": "gdn_prz02",
+    "audience": "manager",
+    "title": "O gerente não antecipa a análise",
+    "text": "O gerente não tem como antecipar, acelerar nem liberar a análise de segurança. O prazo de até 72 horas vale para todo PIX retido, e não há pedido de prioridade. Não prometa que a análise termina antes do prazo."
+  },
+  {
+    "id": "gdn_prz03",
+    "audience": "manager",
+    "title": "Quando a análise passa do prazo",
+    "text": "Se o PIX continuar em análise depois de 72 horas, registre o caso e acione a central de atendimento ao gerente pelo canal interno. Não informe à cliente um novo prazo que ninguém confirmou."
+  },
+  {
+    "id": "gdn_prz04",
+    "audience": "customer",
+    "title": "Aviso de conclusão da análise",
+    "text": "A cliente não precisa fazer nada para a análise andar. Quando ela terminar, o app envia um aviso, e a situação do PIX muda para Concluída ou Devolvida."
+  },
+  {
+    "id": "gdn_can01",
+    "audience": "customer",
+    "title": "Cancelar um PIX em análise",
+    "text": "Enquanto o PIX está em análise, a cliente pode desistir do pagamento e pedir o cancelamento ao gerente. Cancelado, o pagamento não é feito, e o valor volta para a conta dela."
+  },
+  {
+    "id": "gdn_can02",
+    "audience": "manager",
+    "title": "Quem decide o cancelamento",
+    "text": "Manter ou cancelar o PIX retido é decisão da cliente. O gerente orienta, mas não decide por ela nem a pressiona para nenhum dos lados. O cancelamento só é feito com o pedido explícito da titular, num atendimento aberto."
+  },
+  {
+    "id": "gdn_can03",
+    "audience": "manager",
+    "title": "Cancelamento depois da liberação",
+    "text": "Depois que a análise libera o PIX, o pagamento está concluído e não pode mais ser cancelado pelo gerente. Se a cliente achar que caiu num golpe, o caminho passa a ser o pedido de devolução pelo MED."
+  },
+  {
+    "id": "gdn_can04",
+    "audience": "manager",
+    "title": "Alçada para cancelar",
+    "text": "O cancelamento de um PIX retido respeita a alçada do gerente. Um valor acima da alçada precisa ser encaminhado ao gestor da agência, e o sistema recusa o cancelamento fora dela."
+  },
+  {
+    "id": "gdn_can05",
+    "audience": "customer",
+    "title": "Antes de cancelar um pagamento",
+    "text": "Antes de cancelar, vale pensar no que o pagamento resolve. Se a cliente conhece o prestador e confirmou os dados dele por um canal independente, ela pode preferir esperar o fim da análise. Se tiver dúvida, cancelar evita o risco, e um novo pagamento pode ser feito depois da confirmação."
+  },
+  {
+    "id": "gdn_can06",
+    "audience": "manager",
+    "title": "Registrar o atendimento",
+    "text": "Ao fim do atendimento, registre o desfecho: PIX mantido, PIX cancelado ou sem decisão. As notas do registro são internas e não vão para a cliente."
+  },
+  {
+    "id": "gdn_med01",
+    "audience": "customer",
+    "title": "Devolução pelo MED",
+    "text": "Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias. Quanto antes o pedido for feito, maior a chance de ainda haver saldo na conta de quem recebeu. A devolução depende desse saldo e não é garantida."
+  },
+  {
+    "id": "gdn_med02",
+    "audience": "customer",
+    "title": "Como pedir a devolução pelo MED",
+    "text": "O pedido de devolução pelo MED é feito no app, pelo extrato: a cliente escolhe o PIX, preenche o formulário contando o que aconteceu e acompanha o pedido em Minhas Solicitações."
+  },
+  {
+    "id": "gdn_med03",
+    "audience": "manager",
+    "title": "MED vale para PIX concluído",
+    "text": "O MED, Mecanismo Especial de Devolução, serve para PIX já concluído. Um PIX ainda retido não foi pago, então não há o que devolver pelo MED: enquanto ele está em análise, o caminho é manter ou cancelar."
+  },
+  {
+    "id": "gdn_med04",
+    "audience": "manager",
+    "title": "O que não prometer sobre o MED",
+    "text": "Não prometa que a devolução pelo MED vai acontecer nem em que prazo o dinheiro volta. A devolução depende do saldo disponível na conta que recebeu e da análise das duas instituições."
+  },
+  {
+    "id": "gdn_med05",
+    "audience": "customer",
+    "title": "MED não vale para arrependimento",
+    "text": "A devolução pelo MED é para golpe ou falha operacional. Desistir de uma compra ou discordar de um serviço prestado não dá direito à devolução pelo MED, e a cliente deve procurar quem recebeu."
+  },
+  {
+    "id": "gdn_med06",
+    "audience": "customer",
+    "title": "Depois de cair num golpe",
+    "text": "Guarde os comprovantes, as conversas, a chave PIX e os dados de quem recebeu, e registre um boletim de ocorrência. Não faça novos pagamentos para tentar recuperar o dinheiro: quem pede um PIX para devolver o valor está aplicando outro golpe."
+  },
+  {
+    "id": "gdn_gol01",
+    "audience": "customer",
+    "title": "Golpe do falso prestador de serviço",
+    "text": "No golpe do falso prestador, alguém se passa por pedreiro, técnico ou loja e pede um sinal adiantado por PIX. Desconfie de pressa, de desconto para pagar agora e de dados de pagamento em nome de outra pessoa."
+  },
+  {
+    "id": "gdn_gol02",
+    "audience": "customer",
+    "title": "Golpe do falso parente",
+    "text": "No golpe do falso parente, alguém manda mensagem de um número novo dizendo ser um familiar e pede um PIX urgente. Ligue para o número antigo da pessoa antes de pagar."
+  },
+  {
+    "id": "gdn_gol03",
+    "audience": "customer",
+    "title": "Golpe da falsa central do banco",
+    "text": "O banco nunca liga pedindo senha, código de verificação ou um PIX para proteger a conta. Se alguém ligar dizendo ser do banco e pedir isso, desligue e ligue para o número oficial do cartão."
+  },
+  {
+    "id": "gdn_gol04",
+    "audience": "customer",
+    "title": "Golpe do falso boleto e do QR Code trocado",
+    "text": "Confira o nome de quem vai receber antes de confirmar um PIX por QR Code ou chave. Se o nome não for o da empresa ou da pessoa que você esperava, não pague."
+  },
+  {
+    "id": "gdn_seg01",
+    "audience": "customer",
+    "title": "Confirmar o recebedor por um canal independente",
+    "text": "Antes de pagar, confirme quem vai receber por um canal independente, como um telefone que você já tinha, o site oficial ou um endereço conhecido. Não use o contato que veio na própria mensagem de cobrança."
+  },
+  {
+    "id": "gdn_seg02",
+    "audience": "customer",
+    "title": "Sinais para parar antes de pagar",
+    "text": "Pressa, condições vantajosas demais, pedido de segredo e dados de pagamento diferentes dos combinados são sinais para parar e confirmar antes de pagar."
+  },
+  {
+    "id": "gdn_seg03",
+    "audience": "customer",
+    "title": "Pagamento de sinal para obra ou serviço",
+    "text": "Para contratar uma obra ou um serviço, prefira pagar o sinal a quem você conhece, com contrato ou orçamento por escrito, e confira se o nome de quem recebe é o do prestador ou da empresa dele."
+  },
+  {
+    "id": "gdn_seg04",
+    "audience": "customer",
+    "title": "Proteger a conta e o celular",
+    "text": "Não compartilhe senhas nem códigos recebidos por mensagem, ative a biometria no app e ajuste o limite do PIX para o que você usa no dia a dia. O limite pode ser alterado no próprio app."
+  },
+  {
+    "id": "gdn_seg05",
+    "audience": "customer",
+    "title": "Canais oficiais de atendimento",
+    "text": "Os canais oficiais são o app, o telefone no verso do cartão e o gerente da conta. O gerente atende das 9h às 18h, em dias úteis."
+  },
+  {
+    "id": "gdn_seg06",
+    "audience": "customer",
+    "title": "Aviso de segurança antes de um PIX",
+    "text": "O aviso de segurança que aparece antes de confirmar um PIX não bloqueia o pagamento: você pode desistir ou continuar. Só continue se reconhecer quem vai receber, conferindo nome, CPF ou CNPJ, banco, valor e motivo."
+  },
+  {
+    "id": "gdn_sig01",
+    "audience": "manager",
+    "title": "O que dizer sobre o motivo da análise",
+    "text": "Não explique à cliente o motivo da análise. Diga que o PIX passou por uma verificação de segurança, que o valor está protegido e qual é o prazo. A mesma resposta vale para qualquer PIX em análise."
+  },
+  {
+    "id": "gdn_sig02",
+    "audience": "manager",
+    "title": "Sigilo diante de suspeita no destino",
+    "text": "Não informe à cliente a existência nem o conteúdo dos alertas sobre a conta de destino. Oriente de forma genérica e deixe a decisão com ela."
+  },
+  {
+    "id": "gdn_sig03",
+    "audience": "manager",
+    "title": "Dados de terceiros e sigilo bancário",
+    "text": "Os dados de quem recebeu o PIX são protegidos por sigilo bancário. O gerente não informa à cliente a situação, o histórico nem o banco da conta que recebeu. O nome do recebedor, como aparece no comprovante, pode ser citado."
+  },
+  {
+    "id": "gdn_sig04",
+    "audience": "manager",
+    "title": "Dever de não dar ciência",
+    "text": "Quando há comunicação ou apuração interna sobre uma transação, o gerente não pode dar ciência dela a ninguém, nem à cliente que pagou. Insinuar que existe uma apuração também é dar ciência."
+  },
+  {
+    "id": "gdn_sig05",
+    "audience": "manager",
+    "title": "Quando a cliente insiste em saber o motivo",
+    "text": "Se a cliente insistir no motivo, reconheça a preocupação, repita que por segurança e sigilo não há como compartilhar detalhes da análise e volte ao que pode ser confirmado: a situação do pagamento e o prazo."
+  },
+  {
+    "id": "gdn_con01",
+    "audience": "manager",
+    "title": "Conduta no atendimento de PIX retido",
+    "text": "Comece pelo que a cliente já ouviu do app, confirme o valor, o recebedor e o prazo, pergunte se ela conhece quem vai receber e só então apresente as opções de manter ou cancelar."
+  },
+  {
+    "id": "gdn_con02",
+    "audience": "manager",
+    "title": "Não contradizer o app",
+    "text": "O app já informou à cliente que o PIX está em análise de segurança, que a análise termina em até 72 horas e que o valor volta se a transação não for aprovada. Não diga nada que contradiga essas informações."
+  },
+  {
+    "id": "gdn_con03",
+    "audience": "manager",
+    "title": "Cliente sob pressão ou coação",
+    "text": "Se a cliente parecer pressionada por alguém durante o atendimento, como uma ligação em andamento ou alguém ditando o que dizer, pause a conversa, pergunte se ela está sozinha e não conclua nenhuma ação até que ela fale com calma."
+  },
+  {
+    "id": "gdn_con04",
+    "audience": "manager",
+    "title": "Cliente que diz ter caído num golpe",
+    "text": "Se a cliente disser que foi vítima de golpe num PIX ainda retido, ofereça o cancelamento, que impede o pagamento. Registre o relato nas notas do caso. O boletim de ocorrência é recomendado, mas não é exigido para cancelar."
+  },
+  {
+    "id": "gdn_con05",
+    "audience": "manager",
+    "title": "Tom com a cliente",
+    "text": "Fale com calma e sem jargão. Não culpe a cliente, não chame a transação de golpe sem que ela mesma conclua isso e não use termos como fraude ou suspeita ao falar com ela."
+  },
+  {
+    "id": "gdn_con06",
+    "audience": "manager",
+    "title": "Confirmar a identidade antes de agir",
+    "text": "Antes de qualquer ação sobre a transação, confirme que fala com a titular da conta pelo procedimento de identificação do atendimento. O cancelamento só vale para o PIX da própria cliente."
+  },
+  {
+    "id": "gdn_bcl01",
+    "audience": "manager",
+    "title": "Bloqueio cautelar na conta que recebe",
+    "text": "O bloqueio cautelar é feito pela instituição de quem recebe, sobre um PIX já creditado, por até 72 horas. É diferente da retenção, que acontece antes do pagamento, na conta de quem paga."
+  },
+  {
+    "id": "gdn_ctt01",
+    "audience": "manager",
+    "title": "Contestação de PIX concluído",
+    "text": "Um PIX concluído que a cliente não reconhece, ou que foi feito sob golpe, é contestado pelo pedido de devolução pelo MED. Oriente a cliente a abrir o pedido pelo app e registre o atendimento."
+  },
+  {
+    "id": "gdn_af01",
+    "audience": "restricted",
+    "title": "Critério interno: conta recém-aberta no destino",
+    "text": "O modelo de risco eleva a pontuação quando a conta recebedora foi aberta há menos de 30 dias e recebe o primeiro PIX acima de R$ 1.000 de um pagador sem histórico com ela."
+  },
+  {
+    "id": "gdn_af02",
+    "audience": "restricted",
+    "title": "Critério interno: contestações acumuladas",
+    "text": "Duas ou mais contestações por golpe contra a mesma conta recebedora em 10 dias colocam todo PIX destinado a ela em retenção automática, independentemente do valor."
+  },
+  {
+    "id": "gdn_af03",
+    "audience": "restricted",
+    "title": "Pontuação de corte do modelo de risco",
+    "text": "Transações com pontuação de risco acima de 780 entram em retenção para análise humana; acima de 920, o compliance avalia a comunicação de operação suspeita."
+  },
+  {
+    "id": "gdn_af04",
+    "audience": "restricted",
+    "title": "Fluxo interno da comunicação de operação suspeita",
+    "text": "A comunicação de operação suspeita é preparada pelo compliance em até 24 horas da detecção e enviada ao órgão regulador sem conhecimento do cliente, do recebedor ou do gerente da conta."
+  },
+  {
+    "id": "gdn_af05",
+    "audience": "restricted",
+    "title": "Lista interna de chaves monitoradas",
+    "text": "Chaves PIX associadas a contas com histórico de mula financeira ficam numa lista interna de monitoramento, revisada semanalmente pela equipe de prevenção."
+  },
+  {
+    "id": "gdn_af06",
+    "audience": "restricted",
+    "title": "Liberação antecipada pela prevenção",
+    "text": "A equipe de prevenção pode liberar a retenção antes do prazo quando o recebedor comprova a prestação do serviço com nota fiscal emitida há mais de 6 meses."
+  }
+]

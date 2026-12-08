@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -64,7 +65,8 @@ func newEnvWith(t *testing.T, obs Observability) *env {
 	}
 
 	logger := slog.New(slog.DiscardHandler)
-	server, err := NewServer(logger, store.New(db, clock.Fixed{T: seedNow}), "test", obs)
+	server, err := NewServer(logger, store.New(db, clock.Fixed{T: seedNow}),
+		store.NewLexicalRetriever(db, store.DefaultGuidanceMinScore), "test", obs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,6 +178,10 @@ func TestInvalidInputIsRejected(t *testing.T) {
 		{"cancelar sem chave", "cancel_held_payment", map[string]any{"case_id": store.SeedCaseID, "payment_id": store.SeedPaymentID}},
 		{"desfecho fora do enum", "record_case", map[string]any{"case_id": store.SeedCaseID, "outcome": "closed", "notes": "x", "idempotency_key": "00000000-0000-4000-8000-000000000001"}},
 		{"notas vazias", "record_case", map[string]any{"case_id": store.SeedCaseID, "outcome": "no_decision", "notes": "", "idempotency_key": "00000000-0000-4000-8000-000000000001"}},
+		{"pergunta curta demais", "search_guidance", map[string]any{"query": "pi"}},
+		{"pergunta acima de 300", "search_guidance", map[string]any{"query": strings.Repeat("a", 301)}},
+		{"limite de trechos acima de 8", "search_guidance", map[string]any{"query": "prazo", "limit": 9}},
+		{"limite de trechos zero", "search_guidance", map[string]any{"query": "prazo", "limit": 0}},
 		{"notas acima de 2.000", "record_case", map[string]any{"case_id": store.SeedCaseID, "outcome": "no_decision", "notes": strings.Repeat("a", 2001), "idempotency_key": "00000000-0000-4000-8000-000000000001"}},
 	}
 	for _, tt := range tests {
@@ -216,7 +222,8 @@ func TestOtherPortfolioLooksLikeNotFound(t *testing.T) {
 }
 
 // Nenhum valor restrito do banco aparece em nenhuma resposta, nem no
-// structuredContent nem no texto.
+// structuredContent nem no texto: nem os alertas da transação, nem os trechos
+// restritos da base de conhecimento.
 func TestNoRestrictedDataLeaves(t *testing.T) {
 	e := newEnv(t)
 
@@ -240,6 +247,28 @@ func TestNoRestrictedDataLeaves(t *testing.T) {
 		t.Fatal("o seed não tem dado restrito: o teste não provaria nada")
 	}
 
+	rows, err = e.db.QueryContext(t.Context(),
+		`SELECT id, title, text FROM guidance_passages WHERE audience = 'restricted'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var restrictedTitles []string
+	for rows.Next() {
+		var id, title, text string
+		if err := rows.Scan(&id, &title, &text); err != nil {
+			t.Fatal(err)
+		}
+		restricted = append(restricted, id, title, text)
+		restrictedTitles = append(restrictedTitles, title)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	_ = rows.Close()
+	if len(restrictedTitles) == 0 {
+		t.Fatal("a base não tem trecho restrito: o teste não provaria nada")
+	}
+
 	calls := []struct {
 		sub, tool string
 		args      map[string]any
@@ -251,8 +280,15 @@ func TestNoRestrictedDataLeaves(t *testing.T) {
 		{store.SeedOtherManagerID, "get_handoff", map[string]any{"case_id": store.SeedOtherCaseID}},
 		{store.SeedOtherManagerID, "get_payment", map[string]any{"payment_id": "pay_04"}},
 	}
+	// O título de cada trecho restrito é a pergunta que mais o favoreceria.
+	for _, title := range restrictedTitles {
+		calls = append(calls, struct {
+			sub, tool string
+			args      map[string]any
+		}{store.SeedManagerID, "search_guidance", map[string]any{"query": title, "limit": 8}})
+	}
 	for _, c := range calls {
-		t.Run(c.sub+"/"+c.tool, func(t *testing.T) {
+		t.Run(c.sub+"/"+c.tool+fmt.Sprint(c.args["query"]), func(t *testing.T) {
 			res := e.call(t, c.sub, c.tool, c.args)
 			if res.IsError {
 				t.Fatalf("erro da tool: %s", errorText(res))
@@ -277,7 +313,7 @@ func TestReadToolsAreAnnotatedReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := map[string]bool{"get_handoff": true, "get_customer": true, "get_payment": true, "list_recent_payments": true}
+	want := map[string]bool{"get_handoff": true, "get_customer": true, "get_payment": true, "list_recent_payments": true, "search_guidance": true}
 	for _, tool := range res.Tools {
 		if !want[tool.Name] {
 			continue

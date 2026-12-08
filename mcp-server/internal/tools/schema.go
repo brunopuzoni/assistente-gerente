@@ -10,6 +10,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/domain"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/store"
 )
 
 // paymentsLimit é o tamanho da página de list_recent_payments.
@@ -40,6 +41,15 @@ var typeSchemas = map[reflect.Type]*jsonschema.Schema{
 	reflect.TypeFor[domain.CaseResolution](): enumSchema(domain.ResolutionPaymentKept, domain.ResolutionPaymentCancelled, domain.ResolutionNoDecision),
 	reflect.TypeFor[domain.RecordOutcome]():  enumSchema(domain.RecordDone, domain.RecordCaseClosed),
 	reflect.TypeFor[caseNotes]():             {Type: "string", MinLength: new(1), MaxLength: new(2000)},
+	reflect.TypeFor[domain.PassageID]():      idSchema("gdn"),
+	reflect.TypeFor[guidanceQuery]():         {Type: "string", MinLength: new(3), MaxLength: new(300)},
+	reflect.TypeFor[passageRank]():           {Type: "integer", Minimum: new(float64(1))},
+	reflect.TypeFor[guidanceLimit](): {
+		Type:    "integer",
+		Minimum: new(float64(1)),
+		Maximum: new(float64(store.MaxGuidanceResults)),
+		Default: json.RawMessage(strconv.Itoa(int(defaultGuidanceLimit))),
+	},
 	reflect.TypeFor[paymentsLimit](): {
 		Type:    "integer",
 		Minimum: new(float64(1)),
