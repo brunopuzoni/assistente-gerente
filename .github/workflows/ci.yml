@@ -98,3 +98,13 @@ jobs:
 
       - name: testes e2e
         run: scripts/e2e.sh
+
+  # Só o build: confere que os Dockerfiles e o compose.yaml seguem válidos.
+  docker:
+    name: imagens Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: docker compose build
+        run: docker compose --profile agent build
