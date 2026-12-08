@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from langgraph.types import interrupt
 
 from assistant.bank import BankClient
-from assistant.contract import CancelResult, PaymentStatus, RecordResult
+from assistant.contract import CancelResult, Payment, PaymentStatus, RecordResult
+from assistant.formatting import format_brl, format_dt
 from assistant.llm import IntentClassifier, LanguageModel, LLMUnavailableError
 from assistant.state import (
     CancelProposal,
@@ -19,6 +20,7 @@ from assistant.state import (
     SuggestedReply,
     new_idempotency_key,
 )
+from assistant.verify import find_leaks
 
 
 class GraphStateError(RuntimeError):
@@ -60,6 +62,10 @@ REPLY_DOWN_NOTICE = (
     "A fala sugerida está indisponível agora. Os fatos que podem ser ditos à cliente continuam no atendimento."
 )
 REJECTED_NOTICE = "Ação descartada. Nada foi alterado."
+LEAK_NOTICE = (
+    "A fala do assistente foi descartada pelo verificador de sigilo ({reasons}). "
+    "No lugar dela, vai uma fala segura, só com os fatos do pagamento."
+)
 
 STATUS_FOR_MANAGER: dict[PaymentStatus, str] = {
     "held": "retida",
@@ -108,6 +114,38 @@ async def draft_reply(state: CaseState, deps: Deps) -> CaseState:
     except LLMUnavailableError:
         return {"notice": REPLY_DOWN_NOTICE}
     return {"reply": SuggestedReply(text=text, source="llm")}
+
+
+def check_reply(state: CaseState) -> CaseState:
+    """Barra a fala do LLM que diga o que só o gerente sabe (verify.py).
+
+    O texto barrado não vai ao gerente: ele poderia lê-lo para a cliente.
+    """
+    reply = state.get("reply")
+    if reply is None or reply.source == "fixed":
+        return {}
+    handoff, customer, payment = state["handoff"], state["customer"], state["payment"]
+    leaks = find_leaks(
+        reply.text,
+        [handoff.for_manager, customer.for_manager, payment.for_manager],
+        [handoff.for_customer, customer.for_customer, payment.for_customer],
+    )
+    if not leaks:
+        return {}
+    return {
+        "reply": SuggestedReply(text=safe_reply(payment), source="fixed"),
+        "notice": LEAK_NOTICE.format(reasons="; ".join(leaks)),
+    }
+
+
+def safe_reply(payment: Payment) -> str:
+    """A fala que substitui uma fala barrada, montada só com fatos da cliente."""
+    p = payment.for_customer
+    status = p.status_label[:1].lower() + p.status_label[1:]
+    text = f"Entendo a sua preocupação. O seu PIX de {format_brl(p.amount_cents)} para {p.recipient_name} está {status}"
+    if p.review_deadline is not None:
+        text += f", e a análise termina até {format_dt(p.review_deadline)}"
+    return text + "."
 
 
 def third_party_reply(state: CaseState) -> CaseState:
