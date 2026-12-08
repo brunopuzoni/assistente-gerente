@@ -71,6 +71,10 @@ REPLY_DOWN_NOTICE = (
     "A fala sugerida está indisponível agora. Os fatos que podem ser ditos à cliente continuam no atendimento."
 )
 REJECTED_NOTICE = "Ação descartada. Nada foi alterado."
+STATUS_CHANGE_NOTICE = (
+    "A transação mudou durante o atendimento: estava {before} e agora está {now}. "
+    "A conversa com o app é de antes dessa mudança."
+)
 LEAK_NOTICE = (
     "A fala do assistente foi descartada pelo verificador de sigilo ({reasons}). "
     "No lugar dela, vai uma fala segura, só com os fatos do pagamento."
@@ -94,6 +98,7 @@ def start_round(state: CaseState) -> CaseState:
         "approved": None,
         "result": None,
         "looked_up": (),
+        "status_change": None,
     }
 
 
@@ -110,7 +115,13 @@ async def load_case(state: CaseState, deps: Deps) -> CaseState:
         handoff = await deps.bank.get_handoff(state["case_id"])
         customer = await deps.bank.get_customer(handoff.for_manager.customer_id)
         update = {"handoff": handoff, "customer": customer}
-    update["payment"] = await deps.bank.get_payment(handoff.for_manager.payment_id)
+    payment = await deps.bank.get_payment(handoff.for_manager.payment_id)
+    update["payment"] = payment
+    before = state.get("payment")
+    if before is not None and before.for_manager.status != payment.for_manager.status:
+        update["status_change"] = STATUS_CHANGE_NOTICE.format(
+            before=STATUS_FOR_MANAGER[before.for_manager.status], now=STATUS_FOR_MANAGER[payment.for_manager.status]
+        )
     return update
 
 

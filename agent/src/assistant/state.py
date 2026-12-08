@@ -112,6 +112,10 @@ class CaseState(TypedDict, total=False):
     proposal: Proposal | None
     approved: bool | None
     result: CancelResult | RecordResult | None
+    # Aviso fixo, montado em código, quando a transação mudou de situação
+    # desde a rodada anterior: o antifraude pode liberá-la no meio do
+    # atendimento, e o gerente precisa saber mesmo sem LLM.
+    status_change: str | None
     # O que o passo com autonomia leu do banco nesta rodada. O verificador
     # precisa das seções do gerente desses pagamentos para barrar a fala.
     looked_up: tuple[Payment, ...]

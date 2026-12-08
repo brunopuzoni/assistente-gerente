@@ -82,7 +82,8 @@ async def test_facts_reread_the_payment_released_during_the_session(
 
     terminal = await talk(graph, deps, release, "/sair")
 
-    *_, facts = terminal.lines
+    *_, warning, facts = terminal.lines
+    assert warning.startswith("Atenção: A transação mudou durante o atendimento: estava retida e agora está liberada.")
     assert "Situação: Liberada" in facts
     assert "Estado da transação: released" in facts
 

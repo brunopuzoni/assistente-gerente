@@ -337,4 +337,8 @@ def test_facts_read_as_the_customer_would() -> None:
     assert "Loja Exemplo" in rendered
     assert "Conta: ativa" in rendered
     assert "App: Seu PIX está em análise por até 72 horas." in rendered
+    # A situação é a lida agora, e a conversa é de antes: se o antifraude
+    # liberar o PIX no meio do atendimento, a fala segue a situação de agora.
+    assert "Situação agora: Em análise" in rendered
+    assert "Conversa da cliente com o app, antes do atendimento:" in rendered
     assert "350000" not in rendered
