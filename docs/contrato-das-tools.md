@@ -162,7 +162,7 @@ Busca na base de conhecimento do gerente: regras do PIX e do MED, prazos, golpes
 - **Audiência por trecho.** Cada trecho da base tem audiência `customer`, `manager` ou `restricted`. A consulta filtra a audiência no `WHERE`, junto com a busca, antes de ordenar e cortar. Um trecho `restricted` nunca é devolvido e nunca ocupa uma vaga do `limit`.
 - **Ranking:** BM25 do FTS5, com um tokenizador que ignora acentos. O `rank` é a posição no ranking único das duas seções (1 é o mais relevante).
 - **A consulta é texto, não sintaxe.** O servidor separa os termos, descarta as palavras vazias do português e monta a expressão do FTS5. Aspas, operadores e parênteses na `query` não alteram nem quebram a busca.
-- **Abstenção.** Um trecho abaixo do score mínimo é descartado. O score mínimo é configuração do servidor, calibrada no conjunto rotulado. Sem nenhum trecho, `found` é `false` e as listas vêm vazias. Não encontrar é um resultado, não um erro.
+- **Abstenção.** Um trecho abaixo do score mínimo, ou com menos da metade dos termos da pergunta, é descartado. O score mínimo é configuração do servidor, calibrada no conjunto rotulado. Sem nenhum trecho, `found` é `false` e as listas vêm vazias. Não encontrar é um resultado, não um erro.
 - **Sem carteira.** O conhecimento não pertence a uma cliente, então não há conferência de carteira. O token e o papel `gerente` continuam obrigatórios.
 - **A `query` entra no log só pelo tamanho**, porque o gerente pode escrever dados da cliente nela.
 
@@ -170,7 +170,7 @@ Busca na base de conhecimento do gerente: regras do PIX e do MED, prazos, golpes
 
 | Campo | Tipo | Descrição |
 |---|---|---|
-| `found` | booleano | `false` quando nenhum trecho passou do score mínimo |
+| `found` | booleano | `false` quando nenhum trecho passou do score mínimo e da cobertura mínima |
 | `for_customer.passages` | lista, ordenada pelo `rank` | trechos que podem ser ditos à cliente |
 | `for_manager.passages` | lista, ordenada pelo `rank` | trechos só para o gerente |
 | `…passages[].id` | `PassageID` | o que a fala cita |
@@ -188,7 +188,7 @@ Exemplo:
       {
         "id": "gdn_med01",
         "title": "Devolução pelo MED",
-        "text": "Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias. A devolução depende de haver saldo na conta de destino e não é garantida.",
+        "text": "Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias. A devolução depende de haver saldo na conta de quem recebeu e não é garantida.",
         "rank": 1
       }
     ]
