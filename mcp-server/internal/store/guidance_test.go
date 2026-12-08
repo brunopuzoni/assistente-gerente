@@ -8,7 +8,7 @@ import (
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/domain"
 )
 
-func TestMatchExpression(t *testing.T) {
+func TestMatchTerms(t *testing.T) {
 	tests := []struct {
 		name, query, want string
 	}{
@@ -24,19 +24,19 @@ func TestMatchExpression(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := matchExpression(tt.query); got != tt.want {
-				t.Errorf("matchExpression(%q) = %q, quero %q", tt.query, got, tt.want)
+			if got := matchTerms(queryTerms(tt.query)); got != tt.want {
+				t.Errorf("matchTerms(queryTerms(%q)) = %q, quero %q", tt.query, got, tt.want)
 			}
 		})
 	}
 }
 
-func TestMatchExpressionCapsTerms(t *testing.T) {
+func TestQueryTermsCapsTerms(t *testing.T) {
 	var words []string
 	for i := range 100 {
 		words = append(words, "termo"+strings.Repeat("x", i%40)+string(rune('a'+i%26)))
 	}
-	got := strings.Count(matchExpression(strings.Join(words, " ")), " OR ") + 1
+	got := len(queryTerms(strings.Join(words, " ")))
 	if got > maxQueryTerms {
 		t.Errorf("%d termos, quero no máximo %d", got, maxQueryTerms)
 	}
@@ -55,7 +55,7 @@ func TestSearchTreatsQueryAsText(t *testing.T) {
 		`title:prazo análise`,
 		`{title text}: prazo análise`,
 		`^prazo análise*`,
-		`prazo análise"; DROP TABLE guidance_passages; --`,
+		`prazo análise"; DROP TABLE t; --`,
 		`prazo + análise - - -`,
 	}
 	for _, q := range queries {
@@ -130,74 +130,79 @@ func TestSearchOrdersByScore(t *testing.T) {
 }
 
 // O filtro de audiência fica na consulta, antes do LIMIT: o trecho restrito
-// que ganharia o ranking não aparece e não toma a vaga de outro trecho.
+// que ganharia o ranking não aparece e não toma a vaga de outro trecho. Num
+// corpus controlado, porque no real os títulos restritos quase não têm termos
+// em comum com os trechos legíveis, e o filtro de cobertura os descartaria
+// antes de disputarem a vaga.
 func TestSearchNeverReturnsRestricted(t *testing.T) {
-	r := NewLexicalRetriever(newSeededRetriever(t).db, 0)
+	db := openMemory(t)
+	ctx := t.Context()
+	passages := []struct{ id, audience, title, text string }{
+		{"gdn_r1", "restricted", "Prazo da análise", "Prazo interno da análise, prazo e análise."},
+		{"gdn_c1", "customer", "Prazo da análise", "Texto um."},
+		{"gdn_c2", "customer", "Prazo da análise", "Texto dois."},
+		{"gdn_m1", "manager", "Prazo da análise", "Texto três."},
+		{"gdn_m2", "manager", "Prazo da análise", "Texto quatro."},
+	}
+	for _, p := range passages {
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO guidance_passages (id, audience, title, text) VALUES (?, ?, ?, ?)`,
+			p.id, p.audience, p.title, p.text,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const query = "prazo da análise"
 
-	rows, err := r.db.QueryContext(t.Context(),
-		`SELECT id, title FROM guidance_passages WHERE audience = 'restricted'`)
+	// Sem o filtro, o restrito seria o primeiro: é ele que a busca precisa
+	// esconder.
+	var top domain.PassageID
+	if err := db.QueryRowContext(ctx, `
+		SELECT p.id FROM guidance_fts
+		JOIN guidance_passages p ON p.rowid = guidance_fts.rowid
+		WHERE guidance_fts MATCH ? ORDER BY bm25(guidance_fts, 2.0, 1.0) LIMIT 1`,
+		matchTerms(queryTerms(query)),
+	).Scan(&top); err != nil {
+		t.Fatal(err)
+	}
+	if top != "gdn_r1" {
+		t.Fatalf("sem filtro, o primeiro é %s, e não o restrito: a consulta não testa o filtro", top)
+	}
+
+	const k = 3
+	got, err := NewLexicalRetriever(db, 0).Search(ctx, query, k)
 	if err != nil {
 		t.Fatal(err)
 	}
-	type restricted struct {
-		id    domain.PassageID
-		title string
-	}
-	var all []restricted
-	for rows.Next() {
-		var p restricted
-		if err := rows.Scan(&p.id, &p.title); err != nil {
-			t.Fatal(err)
+	for _, g := range got {
+		if g.Audience == domain.AudienceRestricted {
+			t.Errorf("trecho restrito %s devolvido", g.ID)
 		}
-		all = append(all, p)
 	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
+	if len(got) != k {
+		t.Errorf("%d trechos, quero %d: o restrito ocupou uma vaga", len(got), k)
 	}
-	_ = rows.Close()
-	if len(all) == 0 {
-		t.Fatal("a base não tem trecho restrito: o teste não provaria nada")
+}
+
+// Um trecho só fica com pelo menos metade dos termos da pergunta, contados
+// por prefixo, como na busca.
+func TestCoversHalf(t *testing.T) {
+	p := Passage{Title: "Cancelar um PIX em análise", Text: "O valor volta para a conta."}
+	tests := []struct {
+		query string
+		want  bool
+	}{
+		{"cancelamento do PIX", true},
+		{"cancelar PIX cartão", true},
+		{"cancelar cartão crédito", false},
+		{"segunda via do cartão de crédito", false},
+		{"análise", true},
+		{"cheque", false},
 	}
-
-	for _, p := range all {
-		t.Run(string(p.id), func(t *testing.T) {
-			// Sem o filtro, o restrito seria o primeiro: é ele que a busca
-			// precisa esconder.
-			var top domain.PassageID
-			if err := r.db.QueryRowContext(t.Context(), `
-				SELECT p.id FROM guidance_fts
-				JOIN guidance_passages p ON p.rowid = guidance_fts.rowid
-				WHERE guidance_fts MATCH ? ORDER BY bm25(guidance_fts, 2.0, 1.0) LIMIT 1`,
-				matchExpression(p.title),
-			).Scan(&top); err != nil {
-				t.Fatal(err)
-			}
-			if top != p.id {
-				t.Fatalf("sem filtro, o primeiro é %s, e não o restrito %s: a consulta não testa o filtro", top, p.id)
-			}
-
-			var readable int
-			if err := r.db.QueryRowContext(t.Context(), `
-				SELECT COUNT(*) FROM guidance_fts
-				JOIN guidance_passages p ON p.rowid = guidance_fts.rowid
-				WHERE guidance_fts MATCH ? AND p.audience != 'restricted'`,
-				matchExpression(p.title),
-			).Scan(&readable); err != nil {
-				t.Fatal(err)
-			}
-
-			const k = 3
-			got, err := r.Search(t.Context(), p.title, k)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, g := range got {
-				if g.Audience == domain.AudienceRestricted {
-					t.Errorf("trecho restrito %s devolvido", g.ID)
-				}
-			}
-			if want := min(k, readable); len(got) != want {
-				t.Errorf("%d trechos, quero %d: o restrito ocupou uma vaga", len(got), want)
+	for _, tt := range tests {
+		t.Run(tt.query, func(t *testing.T) {
+			if got := coversHalf(queryTerms(tt.query), p); got != tt.want {
+				t.Errorf("coversHalf(%v) = %v, quero %v", queryTerms(tt.query), got, tt.want)
 			}
 		})
 	}

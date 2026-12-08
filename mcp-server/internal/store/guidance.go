@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -39,6 +40,11 @@ const DefaultGuidanceMinScore = 1.5
 // busca barata.
 const maxQueryTerms = 24
 
+// candidatePool é quantos trechos a consulta traz antes do filtro de
+// cobertura. O filtro descarta trechos depois do LIMIT, então pedir só k
+// deixaria vagas vazias que um trecho mais abaixo no ranking preencheria.
+const candidatePool = 4 * MaxGuidanceResults
+
 // LexicalRetriever busca na base de conhecimento com o BM25 do FTS5.
 type LexicalRetriever struct {
 	db       *sql.DB
@@ -71,27 +77,30 @@ const searchGuidance = `
 
 // Search devolve até k trechos que o gerente pode ler, do mais para o menos
 // relevante. A query é texto em linguagem natural, nunca sintaxe do FTS5.
-// Nenhum trecho acima do score mínimo dá uma lista vazia, e não erro.
+// Nenhum trecho acima do score mínimo e da cobertura mínima dá uma lista
+// vazia, e não erro.
 func (r *LexicalRetriever) Search(ctx context.Context, query string, k int) ([]Passage, error) {
 	k = min(max(k, 1), MaxGuidanceResults)
-	expr := matchExpression(query)
-	if expr == "" {
+	terms := queryTerms(query)
+	if len(terms) == 0 {
 		return []Passage{}, nil
 	}
 
-	rows, err := r.db.QueryContext(ctx, searchGuidance, expr, r.minScore, k)
+	rows, err := r.db.QueryContext(ctx, searchGuidance, matchTerms(terms), r.minScore, candidatePool)
 	if err != nil {
 		return nil, fmt.Errorf("buscar na base de conhecimento: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 
 	passages := []Passage{}
-	for rows.Next() {
+	for rows.Next() && len(passages) < k {
 		var p Passage
 		if err := rows.Scan(&p.ID, &p.Audience, &p.Title, &p.Text, &p.Score); err != nil {
 			return nil, fmt.Errorf("buscar na base de conhecimento: %w", err)
 		}
-		passages = append(passages, p)
+		if coversHalf(terms, p) {
+			passages = append(passages, p)
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("buscar na base de conhecimento: %w", err)
@@ -99,18 +108,31 @@ func (r *LexicalRetriever) Search(ctx context.Context, query string, k int) ([]P
 	return passages, nil
 }
 
-// matchExpression monta a expressão do FTS5 a partir da pergunta. Cada termo
-// sai só com letras e dígitos e vai entre aspas, então aspas, operadores,
-// parênteses e palavras como NEAR ou NOT na pergunta não viram sintaxe.
-//
-// Os termos se juntam com OR: com AND, uma palavra da pergunta ausente do
-// trecho o eliminaria, e o BM25 já dá mais score a quem tem mais termos.
-func matchExpression(query string) string {
+// coversHalf diz se o trecho tem pelo menos metade dos termos da pergunta.
+// O score mínimo sozinho não basta para a abstenção: o BM25 não é comparável
+// entre perguntas, e uma única palavra rara da pergunta ("especial",
+// "cartão") dá a um trecho fora do assunto um score maior que o da resposta
+// certa a uma pergunta feita só de palavras comuns da base. Exigir metade
+// dos termos descarta o trecho que coincide numa palavra só. A recíproca
+// também vale: numa pergunta de um termo, a cobertura é sempre total, e é o
+// score mínimo que corta a coincidência fraca.
+func coversHalf(terms []string, p Passage) bool {
+	words := strings.FieldsFunc(foldText(p.Title+" "+p.Text), notWordRune)
+	hits := 0
+	for _, t := range terms {
+		if slices.ContainsFunc(words, func(w string) bool { return strings.HasPrefix(w, t) }) {
+			hits++
+		}
+	}
+	return 2*hits >= len(terms)
+}
+
+// queryTerms tira da pergunta os prefixos que a busca usa, sem repetição e
+// sem palavras vazias. Cada termo sai só com letras e dígitos.
+func queryTerms(query string) []string {
 	seen := map[string]bool{}
 	var terms []string
-	for _, word := range strings.FieldsFunc(foldText(query), func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
-	}) {
+	for _, word := range strings.FieldsFunc(foldText(query), notWordRune) {
 		if len([]rune(word)) < 2 || stopwords[word] {
 			continue
 		}
@@ -119,12 +141,32 @@ func matchExpression(query string) string {
 			continue
 		}
 		seen[stem] = true
-		terms = append(terms, `"`+stem+`"*`)
+		terms = append(terms, stem)
 		if len(terms) == maxQueryTerms {
 			break
 		}
 	}
-	return strings.Join(terms, " OR ")
+	return terms
+}
+
+// matchTerms monta a expressão do FTS5. Cada termo vai entre aspas, então
+// aspas, operadores, parênteses e palavras como NEAR ou NOT na pergunta não
+// viram sintaxe.
+//
+// Os termos se juntam com OR: com AND, uma palavra da pergunta ausente do
+// trecho o eliminaria, e o BM25 já dá mais score a quem tem mais termos.
+func matchTerms(terms []string) string {
+	quoted := make([]string, len(terms))
+	for i, t := range terms {
+		quoted[i] = `"` + t + `"*`
+	}
+	return strings.Join(quoted, " OR ")
+}
+
+// notWordRune separa as palavras como o tokenizador unicode61 do índice:
+// tudo que não é letra nem dígito.
+func notWordRune(r rune) bool {
+	return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 }
 
 // stemPrefix reduz a palavra a um prefixo para a busca por prefixo do FTS5,

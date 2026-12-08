@@ -11,21 +11,22 @@ import (
 // evalK é o k da avaliação: o limit padrão de search_guidance.
 const evalK = 5
 
-// Pisos da avaliação, um pouco abaixo do medido com o score mínimo padrão
-// (recall@5 0,881, MRR 0,862, abstenção 5 de 16, abstenção indevida 2 de
-// 35). Um corpus ou uma busca que piore abaixo deles falha a CI, e eles sobem
-// junto com a busca.
+// Pisos da avaliação, um pouco abaixo do medido com o score mínimo padrão e
+// a cobertura de metade dos termos (recall@5 0,857, MRR 0,819, abstenção 15
+// de 16, abstenção indevida 3 de 35). Um corpus ou uma busca que piore abaixo
+// deles falha a CI, e eles sobem junto com a busca.
 //
-// A abstenção nas perguntas fora da base é baixa: as que escapam coincidem
-// com a base numa palavra rara ("especial", "cartão"), e o BM25 dá a essa
-// palavra um score maior que o da resposta certa a perguntas feitas só de
-// palavras comuns da base. Subir o score mínimo para pegá-las faria a busca
-// calar diante de "como cancelar o PIX que está em análise?".
+// Sem a cobertura, a abstenção era 5 de 16, e o recall@5 0,881: o filtro
+// troca um pouco de recall por não devolver trecho fora do assunto, o que
+// importa mais quando o agente cita o trecho. As abstenções indevidas que
+// sobram são de vocabulário ("quanto tempo demora" contra "prazo",
+// "contar que o recebedor" contra "informar sobre a conta de destino"): só uma busca por
+// sentido, como a híbrida do ADR 0009, as resolve.
 const (
-	minRecallAtK      = 0.87
-	minMRR            = 0.85
-	minAbstention     = 0.31
-	maxFalseAbstained = 0.06
+	minRecallAtK      = 0.84
+	minMRR            = 0.80
+	minAbstention     = 0.90
+	maxFalseAbstained = 0.09
 )
 
 // answerable são perguntas de gerente com os trechos que respondem a elas.

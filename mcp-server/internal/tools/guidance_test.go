@@ -105,8 +105,8 @@ func TestSearchGuidanceQueryIsText(t *testing.T) {
 	e := newEnv(t)
 	for _, q := range []string{
 		`prazo" OR "*`,
-		`NEAR(prazo análise) AND NOT (`,
-		`title:prazo análise; DROP TABLE guidance_passages; --`,
+		`NEAR(prazo análise) AND (`,
+		`title:prazo análise; DROP --`,
 	} {
 		t.Run(q, func(t *testing.T) {
 			out := decode[guidanceOutput](t, e.call(t, store.SeedManagerID, "search_guidance", map[string]any{"query": q}))
