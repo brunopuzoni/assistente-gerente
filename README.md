@@ -54,6 +54,18 @@ O agente é uma conversa no terminal: cada frase digitada é o que a cliente per
 
 O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 30 minutos e é emitido pelo `devtoken`, um emissor **só para desenvolvimento** que faz o papel do provedor de identidade ([ADR 0003](docs/adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)).
 
+### Telemetria
+
+O servidor exporta traces e métricas por OpenTelemetry quando `OTEL_EXPORTER_OTLP_ENDPOINT` está definido ([ADR 0010](docs/adr/0010-telemetria-com-opentelemetry.md)). Sem ela, nada é exportado. Para ver localmente, com Docker:
+
+```bash
+make obs-up                       # Grafana em http://localhost:3000 e coletor OTLP na porta 4318
+export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
+make mcp-run
+```
+
+O dashboard "Servidor MCP: tools", na pasta "Assistente do gerente", mostra o volume, a taxa de erro, a latência e as recusas do banco por tool, e os traces recentes. `make obs-down` derruba o container.
+
 A CI roda em todo PR três jobs: o servidor (`make mcp-lint` e `make mcp-test`), o agente (`make agent-lint` e `make agent-test`) e o e2e (`make agent-e2e`), que sobe o servidor Go com o seed e roda o agente contra ele.
 
 ## Documentação

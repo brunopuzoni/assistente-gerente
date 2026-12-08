@@ -285,7 +285,8 @@ O texto de um erro da tool chega ao cliente MCP e, no passo com autonomia, ao LL
 
 ## Auditoria e telemetria
 
-- Toda chamada gera uma linha de log: `tool`, `sub`, `duration_ms`, `outcome` e a versão do servidor. Argumentos de texto livre (`notes`) entram só pelo tamanho.
+- Toda chamada gera uma linha de log: `tool`, `sub`, `duration_ms`, `outcome` (`ok`, `refused`, `not_found`, `invalid_input`, `key_reused`, `no_identity`, `internal` ou `protocol_error`) e a versão do servidor, com `trace_id` quando há trace. Os argumentos não entram no log.
+- Toda chamada também gera um span e um ponto na métrica `mcp.server.operation.duration`, pela convenção do OpenTelemetry para MCP, sem argumentos, resultado nem ids de cliente, caso ou transação ([ADR 0010](adr/0010-telemetria-com-opentelemetry.md)).
 - As tools com efeito também gravam na tabela de auditoria (append-only): quem, o quê, quando, a chave de idempotência e o resultado, inclusive as recusas (`not_held`, `over_limit` etc.) e as repetições (`replayed`). O banco recusa alterar ou apagar uma linha da auditoria.
 - "Não encontrado" e a chave repetida com outra entrada são erros: não gastam a chave e não entram na auditoria, só na linha de log.
 - A chave guarda o SHA-256 da tool e da entrada, e não a entrada: basta para recusar a repetição com outra entrada, sem uma segunda cópia das notas do gerente. A entrada aceita fica nas tabelas do efeito (`payments`, `case_records`), e os ids, na auditoria. A entrada de uma recusa não é guardada, só o resultado.
