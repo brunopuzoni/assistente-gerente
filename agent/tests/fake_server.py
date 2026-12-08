@@ -71,6 +71,8 @@ class FakeData:
         self.payments = {"pay_01": copy.deepcopy(HELD_PAYMENT), "pay_02": copy.deepcopy(RELEASED_PAYMENT)}
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.limit_cents = 1_000_000
+        # Tools que respondem com erro interno, para testar a tradução do erro.
+        self.broken: set[str] = set()
         # Chave de idempotência -> (entrada, resultado da primeira execução).
         self.keys: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
 
@@ -95,6 +97,8 @@ def build_server(data: FakeData) -> MCPServer:
     @server.tool()
     def get_payment(payment_id: str) -> CallToolResult:
         data.calls.append(("get_payment", {"payment_id": payment_id}))
+        if "get_payment" in data.broken:
+            return _error("falha interna ao consultar os dados; tente de novo")
         return _found(data.payments.get(payment_id))
 
     @server.tool()
@@ -145,10 +149,6 @@ def build_server(data: FakeData) -> MCPServer:
             return {"outcome": "recorded"}
 
         return _effect(data, "record_case", args, apply)
-
-    @server.tool()
-    def broken() -> CallToolResult:
-        return _error("falha interna ao consultar os dados; tente de novo")
 
     return server
 

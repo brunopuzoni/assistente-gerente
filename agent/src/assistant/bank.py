@@ -58,7 +58,7 @@ class ContractError(BankError):
     """A resposta da tool não segue o contrato."""
 
 
-class _BearerAuth(httpx2.Auth):
+class BearerAuth(httpx2.Auth):
     """Põe o token em cada requisição e anota se o servidor o recusou.
 
     A anotação existe porque o SDK transforma o 401 num erro genérico do
@@ -86,7 +86,7 @@ class BankClient:
     @asynccontextmanager
     async def connect(cls, settings: Settings) -> AsyncIterator[Self]:
         """Abre a conexão com o servidor MCP de settings.mcp_url."""
-        auth = _BearerAuth(settings.mcp_token)
+        auth = BearerAuth(settings.mcp_token)
         try:
             async with (
                 httpx2.AsyncClient(auth=auth) as http,
@@ -167,7 +167,7 @@ def _single_leaf(group: BaseExceptionGroup[BaseException]) -> BaseException:
     return leaves[0] if len(leaves) == 1 else group
 
 
-def _translate(exc: BaseException, auth: _BearerAuth, url: str) -> BaseException:
+def _translate(exc: BaseException, auth: BearerAuth, url: str) -> BaseException:
     if auth.rejected:
         return AuthError(
             "o servidor recusou o token do gerente (inválido ou expirado); "

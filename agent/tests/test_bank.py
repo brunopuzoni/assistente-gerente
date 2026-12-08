@@ -8,11 +8,11 @@ from pydantic import SecretStr
 
 from assistant.bank import (
     BankClient,
+    BearerAuth,
     ContractError,
     NotFoundError,
     ToolError,
     UnavailableError,
-    _BearerAuth,  # pyright: ignore[reportPrivateUsage]
 )
 from assistant.config import Settings
 from assistant.contract import CancelResult, ForCustomer, ForManager, RecordResult
@@ -67,9 +67,11 @@ async def test_not_found_is_its_own_error(bank: BankClient) -> None:
 
 
 @pytest.mark.anyio
-async def test_other_tool_errors_keep_the_server_text(bank: BankClient) -> None:
+async def test_other_tool_errors_keep_the_server_text(bank: BankClient, data: FakeData) -> None:
+    data.broken.add("get_payment")
+
     with pytest.raises(ToolError, match="falha interna"):
-        await bank._call("broken", {}, ForCustomer)  # pyright: ignore[reportPrivateUsage]
+        await bank.get_payment("pay_01")
 
 
 @pytest.mark.parametrize(
@@ -111,7 +113,7 @@ def test_bearer_auth_sends_the_token_and_flags_a_401() -> None:
         seen.append(request.headers["Authorization"])
         return httpx2.Response(401)
 
-    auth = _BearerAuth(SecretStr("tok"))
+    auth = BearerAuth(SecretStr("tok"))
     with httpx2.Client(transport=httpx2.MockTransport(handler), auth=auth) as http:
         http.post("http://mcp.test/mcp")
 
