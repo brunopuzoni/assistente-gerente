@@ -61,6 +61,41 @@ RELEASED_PAYMENT: dict[str, Any] = {
     "for_manager": {"status": "released"},
 }
 
+# Trechos da base, com a audiência como o servidor a guarda. Os restritos não
+# estão aqui: o servidor os filtra na consulta, e o agente nunca os vê.
+GUIDANCE: list[dict[str, Any]] = [
+    {
+        "id": "gdn_prz01",
+        "audience": "customer",
+        "title": "Prazo da análise de segurança",
+        "text": "A análise de segurança de um PIX termina em até 72 horas a partir do pagamento.",
+    },
+    {
+        "id": "gdn_prz02",
+        "audience": "manager",
+        "title": "O gerente não antecipa a análise",
+        "text": "O gerente não tem como antecipar a análise de segurança. Não prometa que termina antes do prazo.",
+    },
+    {
+        "id": "gdn_can05",
+        "audience": "customer",
+        "title": "Antes de cancelar um pagamento",
+        "text": "Antes de cancelar, vale pensar no que o pagamento resolve e confirmar os dados do prestador.",
+    },
+    {
+        "id": "gdn_can02",
+        "audience": "manager",
+        "title": "Quem decide o cancelamento",
+        "text": "Manter ou cancelar o PIX retido é decisão da cliente. O gerente orienta, mas não decide por ela.",
+    },
+    {
+        "id": "gdn_med01",
+        "audience": "customer",
+        "title": "Devolução pelo MED",
+        "text": "Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias.",
+    },
+]
+
 
 class FakeData:
     """Os registros que o fake devolve, por id."""
@@ -69,6 +104,7 @@ class FakeData:
         self.cases = {"case_01": copy.deepcopy(HANDOFF)}
         self.customers = {"cus_01": copy.deepcopy(CUSTOMER)}
         self.payments = {"pay_01": copy.deepcopy(HELD_PAYMENT), "pay_02": copy.deepcopy(RELEASED_PAYMENT)}
+        self.guidance = copy.deepcopy(GUIDANCE)
         self.calls: list[tuple[str, dict[str, Any]]] = []
         self.limit_cents = 1_000_000
         # Tools que respondem com erro interno, para testar a tradução do erro.
@@ -108,6 +144,30 @@ def build_server(data: FakeData) -> MCPServer:
             return _error("não encontrado")
         payments = list(data.payments.values())[:limit]
         return CallToolResult(content=[], structured_content={"customer_id": customer_id, "payments": payments})
+
+    @server.tool()
+    def search_guidance(query: str, limit: int = 5) -> CallToolResult:
+        """Um trecho entra se tiver uma palavra da pergunta com 4 letras ou mais.
+
+        Não imita o BM25: o ranking é a ordem da lista. O que o agente precisa
+        conferir é o formato da resposta e a separação por audiência.
+        """
+        data.calls.append(("search_guidance", {"query": query, "limit": limit}))
+        if "search_guidance" in data.broken:
+            return _error("falha interna ao consultar os dados; tente de novo")
+        terms = {t for t in query.casefold().split() if len(t) >= 4}
+        hits = [p for p in data.guidance if terms & set(p["text"].casefold().replace(".", "").split())][:limit]
+        sections: dict[str, list[dict[str, Any]]] = {"customer": [], "manager": []}
+        for rank, p in enumerate(hits, start=1):
+            sections[p["audience"]].append({"id": p["id"], "title": p["title"], "text": p["text"], "rank": rank})
+        return CallToolResult(
+            content=[],
+            structured_content={
+                "found": bool(hits),
+                "for_customer": {"passages": sections["customer"]},
+                "for_manager": {"passages": sections["manager"]},
+            },
+        )
 
     @server.tool()
     def cancel_held_payment(case_id: str, payment_id: str, idempotency_key: str) -> CallToolResult:

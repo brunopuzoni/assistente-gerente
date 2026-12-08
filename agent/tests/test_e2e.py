@@ -81,3 +81,15 @@ async def test_cancel_refusal_and_replay_follow_the_contract() -> None:
 
     assert (first.outcome, first.current_status, first.replayed) == ("not_in_case", "released", False)
     assert (again.outcome, again.replayed) == ("not_in_case", True)
+
+
+async def test_guidance_never_returns_a_restricted_passage() -> None:
+    # gdn_af03 é o trecho restrito mais próximo desta pergunta na base do seed.
+    async with BankClient.connect(settings("E2E_TOKEN_G001")) as bank:
+        guidance = await bank.search_guidance("pontuação de corte do modelo de risco", limit=8)
+        deadline = await bank.search_guidance("prazo da análise de segurança")
+
+    ids = {p.id for p in (*guidance.for_customer.passages, *guidance.for_manager.passages)}
+    assert not any(i.startswith("gdn_af") for i in ids)
+    assert deadline.found
+    assert "gdn_prz01" in {p.id for p in deadline.for_customer.passages}

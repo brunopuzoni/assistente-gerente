@@ -19,6 +19,9 @@ from assistant.contract import (
     CaseResolution,
     Customer,
     CustomerID,
+    Guidance,
+    GuidanceLimit,
+    GuidanceQuery,
     Handoff,
     Payment,
     PaymentID,
@@ -127,6 +130,12 @@ class BankClient:
         if limit is not None:
             args["limit"] = limit
         return await self._call("list_recent_payments", args, RecentPayments)
+
+    async def search_guidance(self, query: GuidanceQuery, limit: GuidanceLimit | None = None) -> Guidance:
+        args: dict[str, Any] = {"query": query}
+        if limit is not None:
+            args["limit"] = limit
+        return await self._call("search_guidance", args, Guidance)
 
     async def cancel_held_payment(self, case_id: CaseID, payment_id: PaymentID, idempotency_key: UUID) -> CancelResult:
         args = {"case_id": case_id, "payment_id": payment_id, "idempotency_key": str(idempotency_key)}
