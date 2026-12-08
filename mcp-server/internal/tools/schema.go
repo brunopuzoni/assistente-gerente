@@ -3,6 +3,7 @@ package tools
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strconv"
 
 	"github.com/google/jsonschema-go/jsonschema"
@@ -71,8 +72,32 @@ func addTool[In, Out any](s *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, O
 	if err != nil {
 		return err
 	}
+	neverNull(out)
 	t.InputSchema = in
 	t.OutputSchema = out
 	mcp.AddTool(s, t, h)
 	return nil
+}
+
+// neverNull tira o "null" que a inferência põe nos tipos de slices e
+// ponteiros. Nenhum campo de saída sai null: as listas são montadas com make,
+// e um ponteiro nil tem omitempty, então o campo some. O contrato diz
+// "opcional" (ausente), não "nulo", e um tipo único é o que todo cliente lê.
+// Se um nil escapar, a validação da saída no SDK falha, e nenhum null chega
+// ao cliente.
+func neverNull(s *jsonschema.Schema) {
+	if s == nil {
+		return
+	}
+	if len(s.Types) == 2 && slices.Contains(s.Types, "null") {
+		rest := slices.DeleteFunc(slices.Clone(s.Types), func(t string) bool { return t == "null" })
+		s.Type, s.Types = rest[0], nil
+	}
+	for _, p := range s.Properties {
+		neverNull(p)
+	}
+	for _, d := range s.Defs {
+		neverNull(d)
+	}
+	neverNull(s.Items)
 }
