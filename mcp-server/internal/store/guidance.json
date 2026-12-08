@@ -93,13 +93,13 @@
     "id": "gdn_med01",
     "audience": "customer",
     "title": "Devolução pelo MED",
-    "text": "Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias. A devolução depende de haver saldo na conta de quem recebeu e não é garantida."
+    "text": "Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias. Quanto antes o pedido for feito, maior a chance de ainda haver saldo na conta de quem recebeu. A devolução depende desse saldo e não é garantida."
   },
   {
     "id": "gdn_med02",
     "audience": "customer",
     "title": "Como pedir a devolução pelo MED",
-    "text": "O pedido de devolução pelo MED é feito no app, na área do PIX, escolhendo o pagamento e informando o que aconteceu. A cliente acompanha o pedido pelo próprio app."
+    "text": "O pedido de devolução pelo MED é feito no app, pelo extrato: a cliente escolhe o PIX, preenche o formulário contando o que aconteceu e acompanha o pedido em Minhas Solicitações."
   },
   {
     "id": "gdn_med03",
@@ -118,6 +118,12 @@
     "audience": "customer",
     "title": "MED não vale para arrependimento",
     "text": "A devolução pelo MED é para golpe ou falha operacional. Desistir de uma compra ou discordar de um serviço prestado não dá direito à devolução pelo MED, e a cliente deve procurar quem recebeu."
+  },
+  {
+    "id": "gdn_med06",
+    "audience": "customer",
+    "title": "Depois de cair num golpe",
+    "text": "Guarde os comprovantes, as conversas, a chave PIX e os dados de quem recebeu, e registre um boletim de ocorrência. Não faça novos pagamentos para tentar recuperar o dinheiro: quem pede um PIX para devolver o valor está aplicando outro golpe."
   },
   {
     "id": "gdn_gol01",
@@ -172,6 +178,12 @@
     "audience": "customer",
     "title": "Canais oficiais de atendimento",
     "text": "Os canais oficiais são o app, o telefone no verso do cartão e o gerente da conta. O gerente atende das 9h às 18h, em dias úteis."
+  },
+  {
+    "id": "gdn_seg06",
+    "audience": "customer",
+    "title": "Aviso de segurança antes de um PIX",
+    "text": "O aviso de segurança que aparece antes de confirmar um PIX não bloqueia o pagamento: você pode desistir ou continuar. Só continue se reconhecer quem vai receber, conferindo nome, CPF ou CNPJ, banco, valor e motivo."
   },
   {
     "id": "gdn_sig01",

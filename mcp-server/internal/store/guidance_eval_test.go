@@ -12,8 +12,8 @@ import (
 const evalK = 5
 
 // Pisos da avaliação, um pouco abaixo do medido com o score mínimo padrão e
-// a cobertura de metade dos termos (recall@5 0,876, MRR 0,848, abstenção 15
-// de 16, abstenção indevida 3 de 35). Um corpus ou uma busca que piore abaixo
+// a cobertura de metade dos termos (recall@5 0,894, MRR 0,858, abstenção 15
+// de 16, abstenção indevida 3 de 41). Um corpus ou uma busca que piore abaixo
 // deles falha a CI, e eles sobem junto com a busca.
 //
 // Sem a cobertura, a abstenção era 5 de 16, e o recall@5 0,881: o filtro
@@ -23,10 +23,10 @@ const evalK = 5
 // "contar que o recebedor" contra "informar sobre a conta de destino"): só uma busca por
 // sentido, como a híbrida do ADR 0009, as resolve.
 const (
-	minRecallAtK      = 0.86
-	minMRR            = 0.83
+	minRecallAtK      = 0.88
+	minMRR            = 0.84
 	minAbstention     = 0.90
-	maxFalseAbstained = 0.09
+	maxFalseAbstained = 0.08
 )
 
 // answerable são perguntas de gerente com os trechos que respondem a elas.
@@ -71,6 +71,14 @@ var answerable = []struct {
 	{"Como ela pede a devolução se foi golpe?", []domain.PassageID{"gdn_med02", "gdn_med01"}},
 	{"O que eu não posso prometer para a cliente?", []domain.PassageID{"gdn_med04", "gdn_prz02"}},
 	{"A cliente está nervosa, como falar com ela?", []domain.PassageID{"gdn_con05"}},
+	// Assuntos que o app já trata com a cliente: o gerente precisa
+	// encontrar a mesma orientação, sem contradizer o app.
+	{"Ela pode fazer outro PIX para tentar recuperar o dinheiro?", []domain.PassageID{"gdn_med06"}},
+	{"O que ela deve guardar depois de cair num golpe?", []domain.PassageID{"gdn_med06"}},
+	{"Apareceu um aviso de segurança antes do PIX, ele bloqueia o pagamento?", []domain.PassageID{"gdn_seg06"}},
+	{"Onde ela acompanha o pedido de devolução?", []domain.PassageID{"gdn_med02"}},
+	{"Vale a pena esperar para pedir a devolução pelo MED?", []domain.PassageID{"gdn_med01"}},
+	{"Como a cliente pede a devolução pelo extrato?", []domain.PassageID{"gdn_med02"}},
 }
 
 // unanswerable são perguntas que a base não cobre: a resposta certa é
