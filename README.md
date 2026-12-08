@@ -56,6 +56,29 @@ O agente é uma conversa no terminal: cada frase digitada é o que a cliente per
 
 O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 30 minutos e é emitido pelo `devtoken`, um emissor **só para desenvolvimento** que faz o papel do provedor de identidade ([ADR 0003](docs/adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)).
 
+### Com Docker
+
+Só com Docker e o Compose v2, sem Go nem uv na máquina:
+
+```bash
+make up                           # servidor MCP em http://localhost:8080/mcp e Grafana em http://localhost:3000
+make docker-agent                 # abre o caso case_01 no agente, com um token novo de G001
+make docker-agent-build           # o mesmo, reconstruindo antes a imagem do agente
+make docker-db-release            # simula o antifraude liberando o PIX retido
+make down                         # derruba tudo; chaves, banco e atendimentos ficam nos volumes
+```
+
+Na primeira subida, o Compose gera o par de chaves e semeia o banco, cada um num volume. As chaves não entram em nenhuma imagem, e a do servidor não carrega o emissor de tokens, que fica numa imagem à parte (`devtools`). O servidor e o agente rodam sem root e exportam a telemetria para o Grafana do próprio Compose.
+
+O `make docker-agent` usa a imagem que já existe e só a constrói na primeira vez, então sair e reabrir o caso é rápido. Depois de mudar o código do agente, use o `make docker-agent-build`. Os dois aceitam `CASE=` e `SUB=` e leem `ANTHROPIC_API_KEY` do ambiente ou do `.env`. Sem o `make`, o mesmo atendimento abre com:
+
+```bash
+export MCP_TOKEN=$(docker compose run --rm -T devtools devtoken token -key /keys/jwt.key -sub G001)
+docker compose run --rm agent case_01
+```
+
+`make docker-db-reset` recria o banco com o caso da demo e zera os atendimentos, e `make docker-clean` apaga os volumes. O `make up` ocupa as portas 8080, 3000, 4317 e 4318: pare antes o `make mcp-run`, se estiver rodando.
+
 ### Telemetria
 
 O servidor e o agente exportam traces e métricas por OpenTelemetry quando `OTEL_EXPORTER_OTLP_ENDPOINT` está definido ([ADR 0010](docs/adr/0010-telemetria-com-opentelemetry.md)). Sem ela, nada é exportado. Para ver localmente, com Docker:
@@ -68,7 +91,7 @@ make agent-run                    # o mesmo .env liga a telemetria do agente
 
 Na pasta "Assistente do gerente" do Grafana há dois dashboards. "Servidor MCP: tools" mostra o volume, a taxa de erro, a latência e as recusas do banco por tool. "Agente: rodadas e LLM" mostra a latência das rodadas e de cada nó do grafo, a latência, os tokens e o custo de cada etapa de LLM e as avaliações do gerente. Um trace vai da fala do gerente às tools no servidor. No CLI, `/util` e `/nao-util` avaliam a última fala sugerida. `make obs-down` derruba o container.
 
-A CI roda em todo PR três jobs: o servidor (`make mcp-lint` e `make mcp-test`), o agente (`make agent-lint` e `make agent-test`) e o e2e (`make agent-e2e`), que sobe o servidor Go com o seed e roda o agente contra ele.
+A CI roda em todo PR quatro jobs: o servidor (`make mcp-lint` e `make mcp-test`), o agente (`make agent-lint` e `make agent-test`), o e2e (`make agent-e2e`), que sobe o servidor Go com o seed e roda o agente contra ele, e o build das imagens Docker.
 
 ## Documentação
 

@@ -281,6 +281,17 @@ class Session:
         return thread_config(self.case_id)
 
 
+def valid_utf8(text: str) -> str:
+    """Descarta os bytes inválidos que o stdin deixou passar.
+
+    O stdin do Python decodifica UTF-8 com surrogateescape: um byte inválido
+    vira um surrogate solto, que nenhum codificador aceita depois e derruba o
+    JSON da chamada ao modelo. Esse byte costuma ser metade de um acento que o
+    terminal apagou pela metade, como no TTY do Docker; não há o que salvar.
+    """
+    return text.encode("utf-8", "surrogateescape").decode("utf-8", "ignore")
+
+
 async def read_line(prompt: str) -> str | None:
     """Lê uma linha do terminal sem travar o loop de eventos.
 
@@ -299,7 +310,7 @@ async def read_line(prompt: str) -> str | None:
     def read() -> None:
         raw = sys.stdin.readline()
         # Fim da entrada (Ctrl-D ou pipe fechado) chega como texto vazio.
-        line = raw.removesuffix("\n") if raw else None
+        line = valid_utf8(raw.removesuffix("\n")) if raw else None
         loop.call_soon_threadsafe(deliver, line)
 
     print(prompt, end="", flush=True)
