@@ -27,7 +27,6 @@ from assistant.formatting import format_brl, format_dt
 from assistant.graph import CaseGraph, build_graph, round_input, sqlite_checkpointer, thread_config
 from assistant.llm import NoLanguageModel
 from assistant.nodes import Deps
-from assistant.prompts import REPLY_PROMPT_VERSION
 from assistant.state import CancelProposal, CaseState, CloseRequest, Proposal, RecordProposal, SuggestedReply
 
 RESOLUTIONS: dict[str, tuple[CaseResolution, str]] = {
@@ -248,9 +247,8 @@ class Session:
             self.show("Esta fala já foi avaliada.")
             return
         span_context, reply = self._last_reply
-        prompt_version = REPLY_PROMPT_VERSION if reply.source == "llm" else None
         sent = telemetry.record_feedback(
-            span_context, useful=useful, source=reply.source, prompt_version=prompt_version
+            span_context, useful=useful, source=reply.source, prompt_version=reply.prompt_version
         )
         self._rated = True
         label = "útil" if useful else "não útil"

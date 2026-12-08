@@ -1,8 +1,9 @@
 import pytest
 
 from assistant import nodes
-from assistant.contract import CancelResult, ForCustomer, ForManager, RecordResult
+from assistant.contract import CancelResult, ForCustomer, ForManager, PaymentForCustomer, RecordResult
 from assistant.nodes import Deps, GraphStateError
+from assistant.prompts import ANSWER_PROMPT_VERSION
 from assistant.state import CancelProposal, CaseState, CloseRequest, RecordProposal, new_idempotency_key
 from tests.fake_server import FakeData
 from tests.fakes import FakeClassifier, FakeLanguageModel
@@ -24,6 +25,7 @@ def test_start_round_clears_the_previous_output() -> None:
         "proposal": None,
         "approved": None,
         "result": None,
+        "looked_up": (),
     }
 
 
@@ -74,6 +76,36 @@ async def test_draft_reply_sends_only_customer_sections(deps: Deps, model: FakeL
     assert utterance == "Quando o dinheiro cai?"
     assert len(facts) == 3
     assert all(isinstance(f, ForCustomer) and not isinstance(f, ForManager) for f in facts)
+
+
+@pytest.mark.anyio
+async def test_answer_question_reads_only_the_case_customer(
+    deps: Deps, data: FakeData, model: FakeLanguageModel
+) -> None:
+    model.lookups = [5]
+    state = await loaded(deps, utterance="E o PIX do mercado?")
+
+    update = await nodes.answer_question(state, deps)
+
+    assert data.calls[-1] == ("list_recent_payments", {"customer_id": "cus_01", "limit": 5})
+    # O modelo recebe só a seção da cliente; o estado guarda o pagamento inteiro.
+    assert all(type(p) is PaymentForCustomer for p in model.looked_up)
+    assert [p.id for p in update["looked_up"]] == ["pay_01", "pay_02"]
+    assert update["reply"] is not None
+    assert update["reply"].prompt_version == ANSWER_PROMPT_VERSION
+    (_, facts) = model.seen[0]
+    assert all(isinstance(f, ForCustomer) and not isinstance(f, ForManager) for f in facts)
+
+
+@pytest.mark.anyio
+async def test_answer_question_with_the_model_down_is_a_notice(deps: Deps, model: FakeLanguageModel) -> None:
+    model.down = True
+    state = await loaded(deps, utterance="E o PIX do mercado?")
+
+    update = await nodes.answer_question(state, deps)
+
+    assert "reply" not in update
+    assert update["notice"] == nodes.REPLY_DOWN_NOTICE
 
 
 @pytest.mark.anyio

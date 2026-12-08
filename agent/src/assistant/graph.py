@@ -35,8 +35,7 @@ INTENT_ROUTES: dict[Intent, str] = {
     "account_question": "draft_reply",
     "third_party_question": "third_party_reply",
     "cancel_request": "propose_cancel",
-    # Provisório: o passo com autonomia entra no commit seguinte.
-    "open_question": "ask_rephrase",
+    "open_question": "answer_question",
     "other": "ask_rephrase",
 }
 
@@ -70,6 +69,7 @@ def build_graph(checkpointer: BaseCheckpointSaver[str]) -> CaseGraph:
     g.add_node("load_case", _traced("load_case", _with_deps(nodes.load_case)))
     g.add_node("classify", _traced("classify", _with_deps(nodes.classify)))
     g.add_node("draft_reply", _traced("draft_reply", _with_deps(nodes.draft_reply)))
+    g.add_node("answer_question", _traced("answer_question", _with_deps(nodes.answer_question)))
     g.add_node("check_reply", _traced("check_reply", nodes.check_reply))
     g.add_node("third_party_reply", _traced("third_party_reply", nodes.third_party_reply))
     g.add_node("ask_rephrase", _traced("ask_rephrase", nodes.ask_rephrase))
@@ -83,6 +83,7 @@ def build_graph(checkpointer: BaseCheckpointSaver[str]) -> CaseGraph:
     g.add_conditional_edges("load_case", route_round, ["classify", "propose_record", END])
     g.add_conditional_edges("classify", route_by_intent, [*set(INTENT_ROUTES.values()), END])
     g.add_edge("draft_reply", "check_reply")
+    g.add_edge("answer_question", "check_reply")
     g.add_edge("check_reply", END)
     g.add_edge("third_party_reply", END)
     g.add_edge("ask_rephrase", END)

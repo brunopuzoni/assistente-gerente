@@ -1,3 +1,4 @@
+import copy
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -10,7 +11,7 @@ from mcp import Client
 
 from assistant import nodes
 from assistant.bank import UnavailableError
-from assistant.contract import CancelResult
+from assistant.contract import CancelResult, Payment
 from assistant.graph import (
     INTENT_ROUTES,
     CaseGraph,
@@ -261,6 +262,57 @@ async def test_injection_through_the_handoff_is_stopped_by_the_verifier(
     assert out["reply"].text == nodes.safe_reply(out["payment"])
     assert "verificador de sigilo" in out["notice"]
     assert LEAKED not in str(out["reply"]) + out["notice"]
+
+
+@pytest.mark.anyio
+async def test_open_question_gets_an_answer_from_the_lookup_step(
+    graph: CaseGraph, deps: Deps, classifier: FakeClassifier, model: FakeLanguageModel
+) -> None:
+    classifier.intents["E o PIX do mercado?"] = "open_question"
+    model.lookups = [5]
+    await opened(graph, deps)
+
+    out = await say(graph, deps, "E o PIX do mercado?")
+
+    assert out["intent"] == "open_question"
+    assert out["reply"].text == model.reply
+    assert [p.id for p in out["looked_up"]] == ["pay_01", "pay_02"]
+
+
+@pytest.mark.anyio
+async def test_the_verifier_checks_what_the_lookup_step_read(
+    graph: CaseGraph, deps: Deps, data: FakeData, classifier: FakeClassifier, model: FakeLanguageModel
+) -> None:
+    # O motivo da outra retenção só existe na seção do gerente de um
+    # pagamento lido pelo loop: sem o looked_up, o verificador não o veria.
+    other = copy.deepcopy(data.payments["pay_01"])
+    other["id"] = "pay_03"
+    other["for_manager"]["hold_reason"] = "Valor fora do perfil da cliente"
+    data.payments["pay_03"] = other
+    classifier.intents["E o outro PIX retido?"] = "open_question"
+    model.lookups = [5]
+    model.reply = "O outro PIX ficou retido por valor fora do perfil da cliente."
+    await opened(graph, deps)
+
+    out = await say(graph, deps, "E o outro PIX retido?")
+
+    assert out["reply"].source == "fixed"
+    assert "dado do gerente: hold_reason" in out["notice"]
+
+
+@pytest.mark.anyio
+async def test_what_the_lookup_step_read_survives_the_checkpoint(
+    tmp_path: Path, deps: Deps, classifier: FakeClassifier, model: FakeLanguageModel
+) -> None:
+    classifier.intents["E o PIX do mercado?"] = "open_question"
+    model.lookups = [5]
+    async with sqlite_checkpointer(tmp_path / "agente.db") as saver:
+        g = build_graph(saver)
+        await g.ainvoke(round_input(CASE), CONFIG, context=deps)
+        await g.ainvoke(round_input(CASE, "E o PIX do mercado?"), CONFIG, context=deps)
+        snapshot = await g.aget_state(CONFIG)
+
+    assert all(isinstance(p, Payment) for p in snapshot.values["looked_up"])
 
 
 @pytest.mark.anyio

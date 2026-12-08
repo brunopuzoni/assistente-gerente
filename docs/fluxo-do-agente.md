@@ -5,9 +5,11 @@ O atendimento é um grafo do LangGraph ([ADR 0005](adr/0005-agente-com-langgraph
 ```mermaid
 graph TD;
 	__start__ --> start_round;
+	answer_question --> check_reply;
 	approve -.-> __end__;
 	approve -.-> act;
 	classify -.-> __end__;
+	classify -.-> answer_question;
 	classify -.-> ask_rephrase;
 	classify -.-> draft_reply;
 	classify -.-> propose_cancel;
