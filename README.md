@@ -30,7 +30,7 @@ O agente usa tudo o que o gerente pode ver para montar o contexto, mas redige a 
 
 ## Arquitetura
 
-- **Servidor MCP em Go** (`mcp-server/`, pronto): os "sistemas do banco" em SQLite, com dados fictícios. Expõe as tools de leitura, com a audiência na estrutura da resposta, e as tools com efeito (`cancel_held_payment`, `record_case`), com pré-condições, idempotência e auditoria. O [contrato das tools](docs/contrato-das-tools.md) descreve cada uma.
+- **Servidor MCP em Go** (`mcp-server/`, pronto): os "sistemas do banco" em SQLite, com dados fictícios. Expõe as tools de leitura, com a audiência na estrutura da resposta, a busca na base de conhecimento do gerente (`search_guidance`), com a audiência filtrada por trecho, e as tools com efeito (`cancel_held_payment`, `record_case`), com pré-condições, idempotência e auditoria. O [contrato das tools](docs/contrato-das-tools.md) descreve cada uma.
 - **Agente em Python** (`agent/`, em construção): um fluxo determinístico em etapas no LangGraph, com um CLI interativo para o gerente. O código escolhe o roteiro, monta os fatos, aplica os bloqueios, pede a aprovação e verifica a saída. O LLM (Claude Haiku 5.5, [ADR 0006](docs/adr/0006-llm-por-etapa-atras-de-interfaces.md)) interpreta a fala do gerente e redige a fala sugerida.
 - **Gerente no controle, servidor como última barreira:** toda ação com efeito exige a aprovação explícita do gerente no agente. O servidor ainda valida as pré-condições por conta própria: caso aberto, titularidade, alçada e a transação ainda retida no instante da escrita.
 
@@ -43,7 +43,7 @@ Requer Go 1.27, [uv](https://docs.astral.sh/uv/) para o agente e, para o `make m
 ```bash
 cp .env.example .env              # uma vez: a chave da Anthropic e o coletor OTLP, se for usar
 make dev-keys                     # par de chaves Ed25519 em .dev/ (uma vez)
-make db-reset                     # banco SQLite em .dev/ com o caso da demo
+make db-reset                     # banco SQLite em .dev/ com o caso da demo e a base de conhecimento
 make mcp-run                      # servidor MCP em http://localhost:8080/mcp
 export MCP_TOKEN=$(make dev-token SUB=G001)
 make agent-run                    # abre o caso case_01 no agente
