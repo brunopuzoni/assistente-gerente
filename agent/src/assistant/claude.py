@@ -25,7 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from assistant import telemetry
 from assistant.config import Settings
-from assistant.contract import ForCustomer
+from assistant.contract import ForCustomer, PaymentForCustomer
 from assistant.llm import CaseLookup, Intent, LLMUnavailableError
 from assistant.prompts import (
     ANSWER_PROMPT_VERSION,
@@ -132,13 +132,13 @@ class ClaudeLLM:
         )
         return cls(client, settings.classifier_model, settings.reply_model)
 
-    async def classify(self, utterance: str) -> Intent:
+    async def classify(self, utterance: str, held: PaymentForCustomer) -> Intent:
         async def call() -> ParsedMessage[_IntentChoice]:
             return await self._client.messages.parse(
                 model=self._classifier_model,
                 max_tokens=CLASSIFY_MAX_TOKENS,
                 system=CLASSIFY_SYSTEM,
-                messages=[{"role": "user", "content": classify_message(utterance)}],
+                messages=[{"role": "user", "content": classify_message(utterance, held)}],
                 output_config={"effort": CLASSIFY_EFFORT},
                 output_format=_IntentChoice,
             )

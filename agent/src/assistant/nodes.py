@@ -117,7 +117,7 @@ async def load_case(state: CaseState, deps: Deps) -> CaseState:
 async def classify(state: CaseState, deps: Deps) -> CaseState:
     utterance = _require(state.get("utterance"), "classify sem fala do gerente")
     try:
-        return {"intent": await deps.classifier.classify(utterance)}
+        return {"intent": await deps.classifier.classify(utterance, state["payment"].for_customer)}
     except LLMUnavailableError:
         return {"notice": CLASSIFIER_DOWN_NOTICE}
 

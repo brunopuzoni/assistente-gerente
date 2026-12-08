@@ -43,7 +43,7 @@ async def test_load_case_reads_the_case_once_and_the_payment_every_round(deps: D
 
 @pytest.mark.anyio
 async def test_classify_returns_the_intent(deps: Deps) -> None:
-    update = await nodes.classify({"utterance": "Quando o dinheiro cai?"}, deps)
+    update = await nodes.classify(await loaded(deps, utterance="Quando o dinheiro cai?"), deps)
 
     assert update == {"intent": "deadline_question"}
 
@@ -52,7 +52,7 @@ async def test_classify_returns_the_intent(deps: Deps) -> None:
 async def test_classifier_down_becomes_a_notice(deps: Deps, classifier: FakeClassifier) -> None:
     classifier.down = True
 
-    update = await nodes.classify({"utterance": "Quando o dinheiro cai?"}, deps)
+    update = await nodes.classify(await loaded(deps, utterance="Quando o dinheiro cai?"), deps)
 
     assert "intent" not in update
     assert update["notice"] == nodes.CLASSIFIER_DOWN_NOTICE

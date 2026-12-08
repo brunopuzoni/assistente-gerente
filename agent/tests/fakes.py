@@ -19,7 +19,7 @@ class FakeClassifier:
     down: bool = False
     seen: list[str] = field(default_factory=list)
 
-    async def classify(self, utterance: str) -> Intent:
+    async def classify(self, utterance: str, held: PaymentForCustomer) -> Intent:
         self.seen.append(utterance)
         if self.down:
             raise LLMUnavailableError("fake fora do ar")

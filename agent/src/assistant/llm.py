@@ -26,8 +26,12 @@ class LLMUnavailableError(Exception):
 
 
 class IntentClassifier(Protocol):
-    async def classify(self, utterance: str) -> Intent:
-        """A intenção da fala do gerente. Uma resposta fora do conjunto vira "other"."""
+    async def classify(self, utterance: str, held: PaymentForCustomer) -> Intent:
+        """A intenção da fala do gerente. Uma resposta fora do conjunto vira "other".
+
+        Recebe o PIX do atendimento, como a cliente o vê: sem ele, o modelo não
+        distingue uma pergunta sobre esse PIX de uma sobre outro pagamento dela.
+        """
         ...
 
 
@@ -62,7 +66,7 @@ class LanguageModel(Protocol):
 class NoLanguageModel:
     """Sem modelo configurado: toda etapa de LLM fica indisponível."""
 
-    async def classify(self, utterance: str) -> Intent:
+    async def classify(self, utterance: str, held: PaymentForCustomer) -> Intent:
         raise LLMUnavailableError("nenhum modelo configurado")
 
     async def draft_reply(self, utterance: str, facts: Sequence[ForCustomer]) -> str:

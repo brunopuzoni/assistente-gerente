@@ -25,7 +25,8 @@ from assistant import telemetry
 from assistant.graph import CaseGraph
 from assistant.llm import LLMUnavailableError
 from assistant.nodes import Deps
-from tests.test_claude import FACTS, FakeAPI, message, text
+from assistant.prompts import REPLY_PROMPT_VERSION
+from tests.test_claude import FACTS, HELD, FakeAPI, message, text
 from tests.test_cli import CASE, talk
 
 ROUND = "invoke_workflow assistente-gerente"
@@ -192,7 +193,7 @@ async def test_feedback_is_an_evaluation_event_tied_to_the_round(
     assert event.log_record.event_name == "gen_ai.evaluation.result"
     assert event.log_record.attributes is not None
     assert event.log_record.attributes["gen_ai.evaluation.score.label"] == "not_useful"
-    assert event.log_record.attributes["assistente.prompt.version"] == "reply-v1"
+    assert event.log_record.attributes["assistente.prompt.version"] == REPLY_PROMPT_VERSION
 
     question = by_name(recorded.finished(), ROUND)[1]
     assert event.log_record.trace_id == question.context.trace_id
@@ -249,7 +250,7 @@ async def test_llm_calls_are_measured_by_stage(recorded: Recorded) -> None:
             "gen_ai.provider.name": "anthropic",
             "gen_ai.request.model": "reply-model",
             "assistente.llm.stage": "draft_reply",
-            "assistente.prompt.version": "reply-v1",
+            "assistente.prompt.version": REPLY_PROMPT_VERSION,
         }
     ]
     assert [p.value for _, p in recorded.points("gen_ai.client.inference.usage.input_tokens")] == [100]
@@ -268,7 +269,7 @@ async def test_llm_calls_are_measured_by_stage(recorded: Recorded) -> None:
 async def test_a_failed_llm_call_carries_the_error_type(recorded: Recorded) -> None:
     api = FakeAPI(lambda _: httpx2.Response(500, json={"type": "error", "error": {"type": "api_error"}}))
     with pytest.raises(LLMUnavailableError):
-        await api.llm().classify(QUESTION)
+        await api.llm().classify(QUESTION, HELD)
 
     [(attributes, _)] = recorded.points("gen_ai.client.inference.duration")
     assert attributes["error.type"] == "InternalServerError"

@@ -40,6 +40,10 @@ FACTS: list[ForCustomer] = [
     PaymentForCustomer(amount_cents=350000, recipient_name="Loja Exemplo", paid_at=PAID_AT, status_label="Em análise"),
 ]
 
+HELD = PaymentForCustomer(
+    amount_cents=350000, recipient_name="Loja Exemplo", paid_at=PAID_AT, status_label="Em análise"
+)
+
 
 def message(content: list[dict[str, Any]], stop_reason: str = "end_turn") -> dict[str, Any]:
     return {
@@ -115,20 +119,23 @@ def answering(body: dict[str, Any], status: int = 200) -> FakeAPI:
 async def test_classify_returns_the_intent_from_the_structured_output() -> None:
     api = answering(message([text('{"intent": "deadline_question"}')]))
 
-    assert await api.llm().classify("Ela quer saber quando o dinheiro cai") == "deadline_question"
+    assert await api.llm().classify("Ela quer saber quando o dinheiro cai", HELD) == "deadline_question"
 
     body = api.bodies[0]
     assert body["model"] == "classifier-model"
     assert body["output_config"]["effort"] == "low"
     assert body["output_config"]["format"]["type"] == "json_schema"
-    assert "Ela quer saber quando o dinheiro cai" in body["messages"][0]["content"]
+    sent = body["messages"][0]["content"]
+    assert "Ela quer saber quando o dinheiro cai" in sent
+    # Sem o PIX do atendimento, uma pergunta sobre outro pagamento parecia sobre ele.
+    assert "PIX de R$ 3.500,00 para Loja Exemplo" in sent
 
 
 @pytest.mark.anyio
 async def test_classify_schema_limits_the_intent_to_the_closed_set() -> None:
     api = answering(message([text('{"intent": "other"}')]))
 
-    await api.llm().classify("Bom dia")
+    await api.llm().classify("Bom dia", HELD)
 
     schema = api.bodies[0]["output_config"]["format"]["schema"]
     intent = json.dumps(schema)
@@ -287,7 +294,7 @@ async def test_a_cut_classification_is_unavailable_not_a_crash() -> None:
     api = answering(message([text('{"intent": "dead')], stop_reason="max_tokens"))
 
     with pytest.raises(LLMUnavailableError):
-        await api.llm().classify("Quando cai?")
+        await api.llm().classify("Quando cai?", HELD)
 
 
 @pytest.mark.anyio
@@ -296,7 +303,7 @@ async def test_api_errors_are_unavailable(status: int) -> None:
     api = answering({"type": "error", "error": {"type": "api_error", "message": "falhou"}}, status=status)
 
     with pytest.raises(LLMUnavailableError):
-        await api.llm().classify("Quando cai?")
+        await api.llm().classify("Quando cai?", HELD)
 
 
 @pytest.mark.anyio
