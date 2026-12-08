@@ -14,7 +14,7 @@ import httpx2
 import pytest
 from anthropic import AsyncAnthropic, DefaultAsyncHttpxClient
 
-from assistant.claude import ClaudeLLM
+from assistant.claude import OPEN_TELEMETRY, ClaudeLLM
 from assistant.config import Settings
 from assistant.contract import (
     CustomerForCustomer,
@@ -74,6 +74,7 @@ class FakeAPI:
             base_url="http://anthropic.test",
             max_retries=0,
             http_client=DefaultAsyncHttpxClient(transport=httpx2.MockTransport(self)),
+            open_telemetry=OPEN_TELEMETRY,
         )
         return ClaudeLLM(client, classifier_model="classifier-model", reply_model="reply-model")
 
@@ -182,6 +183,17 @@ async def test_a_timeout_is_unavailable() -> None:
 
 def test_without_an_api_key_there_is_no_claude() -> None:
     assert ClaudeLLM.from_settings(Settings.from_env({"MCP_TOKEN": "tok"})) is None
+
+
+def test_tracing_content_stays_off_whatever_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A variável ligaria o prompt e a resposta nos spans, com os fatos do caso.
+    monkeypatch.setenv("ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE", "content")
+    llm = ClaudeLLM.from_settings(Settings.from_env({"MCP_TOKEN": "tok", "ANTHROPIC_API_KEY": "sk-test"}))
+
+    assert llm is not None
+    options = llm._client.open_telemetry
+    assert options["traces"]["content_mode"] == "metadata_only"
+    assert options["propagation"] is False
 
 
 def test_facts_read_as_the_customer_would() -> None:

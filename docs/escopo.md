@@ -17,6 +17,7 @@ Documento vivo: o que a POC faz, o que ficou de fora de propósito e o que viria
 - **CLI interativo do gerente:** só um "sim" explícito aprova, a aprovação pendente é perguntada ao reabrir o caso, e uma ação aprovada sem resposta do banco bloqueia rodadas novas até ser repetida com a mesma chave. Recusa subir com o tracing do LangSmith ligado.
 - **Etapas de LLM com o Claude** ([ADR 0006](adr/0006-llm-por-etapa-atras-de-interfaces.md)): Haiku 5.5 na classificação da fala do gerente (saída estruturada, intenção restrita ao enum, esforço `low`) e na fala sugerida (esforço `medium`), com o modelo de cada etapa em configuração. O prompt da fala recebe só as seções `for_customer`, já formatadas como a cliente as leria, e trata a conversa do app e a fala do gerente como dado. Prompts versionados, uma linha de log por chamada sem o texto, timeout curto, e toda falha, recusa ou resposta incompleta vira o aviso de indisponível. Sem chave de API, o atendimento segue só com os fatos. Testes rodam o SDK real contra uma API falsa e conferem que nada do gerente sai na requisição.
 - **Telemetria do servidor MCP com OpenTelemetry** ([ADR 0010](adr/0010-telemetria-com-opentelemetry.md)): a métrica `mcp.server.operation.duration` e um span por chamada, pela convenção do OpenTelemetry para MCP, com o pai lido do `traceparent` em `_meta`. Erro segue a convenção, e a recusa de negócio fica num atributo próprio, fora da taxa de erro. Nada de argumentos, resultados ou ids de cliente, e o gerente só no span. Os logs ganham `trace_id`. `make obs-up` sobe o Grafana com um dashboard versionado de volume, erro e latência por tool.
+- **Telemetria do agente** (ADR 0010): um span por execução do grafo (`invoke_workflow`, pela convenção de GenAI) e por nó, e o trace segue pelo `_meta` até o servidor Go. O SDK da Anthropic gera o span de cada chamada, com o conteúdo desligado e fixado em código. Métricas de latência e tokens por etapa do LLM, com o custo no dashboard. O feedback do gerente (`/util` e `/nao-util`) sai como o evento `gen_ai.evaluation.result`, ligado ao trace da rodada. Testes com exportadores em memória provam que nada do caso vai para a telemetria.
 
 ## Planejado para esta entrega
 
@@ -27,13 +28,13 @@ Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app
 - [ ] Resumo do handoff com o que a cliente disse e o que o app já informou a ela
 - [x] Fala sugerida pelo LLM só com dados `cliente`, no tom do banco
 - [x] Verificador de vazamento em código sobre a fala sugerida
-- [ ] Feedback do gerente (útil / não útil) em cada sugestão, registrado na telemetria
+- [x] Feedback do gerente (útil / não útil) em cada sugestão, registrado na telemetria
 - [x] Apoio à decisão de manter ou cancelar a transação retida, com orientação genérica de segurança e sem citar os alertas do destino
 - [x] Ações com efeito (cancelar a transação retida, registrar o atendimento) com aprovação do gerente e pré-condições validadas no servidor
 - [x] Máquina de estados da transação no servidor (`retida → liberada | cancelada | devolvida`)
 - [x] Testes do fluxo com um LLM fake
 - [ ] Passo com autonomia limitada para perguntas abertas do gerente: o LLM escolhe entre as tools de leitura, com limite de chamadas ([ADR 0006](adr/0006-llm-por-etapa-atras-de-interfaces.md)). Até lá, uma fala fora das intenções conhecidas pede reformulação
-- [ ] Trace por etapa: latência, tokens e custo
+- [x] Trace por etapa: latência, tokens e custo
 - [ ] Avaliação por cenários: tools chamadas, bloqueios respeitados, nenhum vazamento
 - [ ] Conjunto rotulado de falas do gerente para medir a classificação de intenção
 - [ ] Base de conhecimento do gerente com audiência por trecho e a tool `search_guidance` (BM25 no SQLite, filtro de audiência antes do ranking, abstenção)

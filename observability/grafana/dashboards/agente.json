@@ -1,0 +1,586 @@
+{
+  "uid": "assistente-agente",
+  "title": "Agente: rodadas e LLM",
+  "tags": [
+    "agente",
+    "assistente"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "description": "Latência das rodadas e dos nós, LLM por etapa (latência, tokens, custo) e o feedback do gerente (ADR 0010). Cada sessão do CLI é uma série própria, e o primeiro valor exportado de uma série não entra num increase(); por isso os painéis do período somam o máximo de cada sessão (max_over_time).",
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Visão geral (período selecionado)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Rodadas",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum(max_over_time(assistente_round_duration_seconds_count{job=\"assistente-agente\"}[$__range])))",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "description": "Execuções do grafo: abertura, fala, encerramento, retomada e /fatos."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Latência p95 das rodadas",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (max_over_time(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__range])))",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "description": "Uma execução do grafo, sem o tempo que o gerente leva para aprovar."
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Custo do LLM",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(sum(max_over_time(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range])) * 0.10 + sum(max_over_time(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range])) * 0.50) / 1e6",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyUSD",
+          "decimals": 4
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "description": "Tokens do Claude Haiku 5.5 vezes o preço de tabela: US$ 0,10 por milhão de tokens de entrada e US$ 0,50 por milhão de saída (prompts de até 100 mil tokens). Outro modelo pede outro preço aqui."
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Falas avaliadas como úteis",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(max_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\",gen_ai_evaluation_score_label=\"useful\"}[$__range])) / sum(max_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]))",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "description": "Das falas sugeridas que o gerente avaliou com /util ou /nao-util."
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "Rodadas e nós do grafo",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Latência p95 por tipo de rodada",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, assistente_round_kind) (rate(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__rate_interval])))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{assistente_round_kind}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Sem a primeira leitura de cada sessão do CLI: o rate() precisa de dois pontos."
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Latência p95 por nó",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, assistente_graph_node) (rate(assistente_node_duration_seconds_bucket{job=\"assistente-agente\"}[$__rate_interval])))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{assistente_graph_node}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Onde a rodada gasta tempo: classify e draft_reply esperam o LLM; load_case e act, o servidor MCP. Sem a primeira leitura de cada sessão do CLI: o rate() precisa de dois pontos."
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "LLM por etapa",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Latência p95 por etapa",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, assistente_llm_stage) (rate(gen_ai_client_inference_duration_seconds_bucket{job=\"assistente-agente\"}[$__rate_interval])))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{assistente_llm_stage}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Sem a primeira leitura de cada sessão do CLI: o rate() precisa de dois pontos."
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Tokens por etapa",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (assistente_llm_stage) (increase(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{assistente_llm_stage}} entrada"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (assistente_llm_stage) (increase(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\"}[$__rate_interval]))",
+          "range": true,
+          "instant": false,
+          "legendFormat": "{{assistente_llm_stage}} saída"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "A saída inclui os tokens de raciocínio. Sem a primeira leitura de cada sessão do CLI: o rate() precisa de dois pontos."
+    },
+    {
+      "id": 12,
+      "type": "table",
+      "title": "Chamadas ao LLM por etapa e desfecho",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 23,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum by (assistente_llm_stage, gen_ai_request_model, assistente_prompt_version, error_type) (max_over_time(gen_ai_client_inference_duration_seconds_count{job=\"assistente-agente\"}[$__range]))) > 0",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "assistente_llm_stage": "Etapa",
+              "gen_ai_request_model": "Modelo",
+              "assistente_prompt_version": "Prompt",
+              "error_type": "Erro",
+              "Value": "Chamadas"
+            }
+          }
+        }
+      ],
+      "description": "Sem erro, a chamada respondeu. Com erro, o atendimento seguiu sem o LLM e o gerente viu o aviso."
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Avaliações do gerente",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 23,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "round(sum by (assistente_prompt_version, assistente_reply_source, gen_ai_evaluation_score_label) (max_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]))) > 0",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {},
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "assistente_prompt_version": "Prompt",
+              "assistente_reply_source": "Fonte",
+              "gen_ai_evaluation_score_label": "Avaliação",
+              "Value": "Falas"
+            }
+          }
+        }
+      ],
+      "description": "Fonte llm é a fala do modelo; fixed é o texto escrito em código. A avaliação também sai como evento gen_ai.evaluation.result, ligado ao trace da rodada."
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "Rodadas recentes (traces)",
+      "datasource": {
+        "type": "tempo",
+        "uid": "tempo"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 24,
+        "h": 8
+      },
+      "description": "Clique num trace para ver a rodada inteira: os nós, as chamadas ao LLM e as tools no servidor MCP.",
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "tempo"
+          },
+          "queryType": "traceql",
+          "query": "{ resource.service.name = \"assistente-agente\" && name = \"invoke_workflow assistente-gerente\" }",
+          "limit": 20,
+          "tableType": "traces"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {}
+    }
+  ]
+}

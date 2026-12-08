@@ -2,15 +2,13 @@ from collections.abc import Callable, Iterable
 from typing import Any
 
 import pytest
-from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
 from mcp import Client
 
 from assistant.bank import BankClient
 from assistant.cli import STALLED_NOTICE, Session, format_facts, main
-from assistant.graph import CaseGraph, build_graph, round_input, thread_config
+from assistant.graph import CaseGraph, round_input, thread_config
 from assistant.nodes import REJECTED_NOTICE, Deps
-from assistant.state import checkpoint_serializer
 from tests.fake_server import FakeData, build_server
 from tests.fakes import FakeClassifier, FakeLanguageModel, LostResponseBank
 
@@ -41,11 +39,6 @@ class Terminal:
     @property
     def output(self) -> str:
         return "\n".join(self.lines)
-
-
-@pytest.fixture
-def graph() -> CaseGraph:
-    return build_graph(InMemorySaver(serde=checkpoint_serializer()))
 
 
 async def talk(graph: CaseGraph, deps: Deps, *answers: str | Callable[[], str]) -> Terminal:

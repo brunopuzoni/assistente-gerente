@@ -43,9 +43,15 @@ O gerente (`user.id`, o `sub` do token) entra só no span, para rastrear uma cha
 
 **Logs.** O `slog` em JSON continua, e cada linha com contexto de trace ganha `trace_id` e `span_id`, para ir do log ao trace. Os erros do próprio OpenTelemetry (coletor fora do ar, endpoint inválido) também saem por ele, em JSON, e não derrubam o servidor.
 
-**Para ver localmente:** a imagem `grafana/otel-lgtm` (coletor OTLP, Prometheus, Tempo e Grafana num container), com um dashboard versionado no repositório e provisionado na subida.
+**Para ver localmente:** a imagem `grafana/otel-lgtm` (coletor OTLP, Prometheus, Tempo, Loki e Grafana num container), com os dashboards versionados no repositório e provisionados na subida.
 
-**No agente** (passo seguinte): o exportador ativa os spans que os SDKs já geram (o cliente MCP, que já injeta o `traceparent` em `_meta`, e o SDK da Anthropic, com o conteúdo desligado e fixado em código), mais um span por rodada e por nó do grafo. O feedback útil / não útil do gerente entra como evento no span da rodada.
+**No agente**, com a mesma ligação por `OTEL_EXPORTER_OTLP_ENDPOINT` e a mesma regra de conteúdo (nada do caso, nem o `case_id`):
+
+- **Span por execução do grafo:** `invoke_workflow assistente-gerente`, o nome que a convenção de GenAI dá ao fluxo definido pela aplicação, como um `StateGraph` do LangGraph. Uma execução, e não uma fala do gerente: o tempo que ele leva para aprovar não entra na latência. A pausa para aprovação não é erro.
+- **Span por nó do grafo** (`node classify`, `node act`...). A convenção não define este nível; o nome do nó vai em `assistente.graph.node`.
+- **Os spans dos SDKs:** o cliente MCP abre um span por chamada e injeta o `traceparent` no `_meta`, e o trace segue até o servidor Go. O SDK da Anthropic abre um span por chamada à API, com o conteúdo fixado em desligado em código (a opção no código faz o SDK ignorar `ANTHROPIC_OPEN_TELEMETRY_TRACES_CONTENT_MODE`) e sem propagação, porque o `traceparent` só serviria ao tracing do lado da Anthropic, que a POC não usa.
+- **Métricas do LLM, com os nomes da convenção:** `gen_ai.client.inference.duration` e os contadores `gen_ai.client.inference.usage.input_tokens` e `.output_tokens`, com a etapa (`assistente.llm.stage`) e a versão do prompt. O custo é calculado no dashboard, com o preço de tabela do modelo.
+- **Feedback do gerente** (`/util` e `/nao-util` no CLI): o evento `gen_ai.evaluation.result` da convenção, ligado ao span da rodada que sugeriu a fala. O span já terminou quando o gerente avalia, então o evento sai como log do OpenTelemetry com o contexto dele, e não como evento no span. Um contador (`assistente.suggestion.feedback`) alimenta o dashboard.
 
 ## Alternativas consideradas
 
@@ -63,4 +69,5 @@ O gerente (`user.id`, o `sub` do token) entra só no span, para rastrear uma cha
 - Dependências novas no servidor: o SDK do OpenTelemetry para Go e os exportadores OTLP por HTTP, e o `logr`, a interface de log que o OpenTelemetry pede para os próprios erros.
 - O dashboard depende dos nomes da convenção. Uma versão nova da convenção pede revisar o dashboard junto.
 - Os buckets abaixo de 10 ms são um desvio consciente da convenção, registrado aqui.
+- Cada sessão do CLI é uma série própria no Prometheus (`service.instance.id`), e o primeiro valor exportado de uma série não entra num `increase()`. Os painéis do período no dashboard do agente somam o máximo de cada sessão (`max_over_time`), e os gráficos ao longo do tempo perdem a primeira leitura de cada sessão. O receptor OTLP do Prometheus não usa o início do contador para corrigir isso.
 - Em produção, o coletor seria o do banco, e os mesmos atributos valeriam. Nada sai para um serviço de terceiros.

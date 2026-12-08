@@ -9,13 +9,16 @@ import asyncio
 import sys
 import threading
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from importlib.metadata import version
 from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import Command
+from opentelemetry.trace import SpanContext
 from pydantic import ValidationError
 
+from assistant import telemetry
 from assistant.bank import BankClient, BankError
 from assistant.claude import ClaudeLLM
 from assistant.config import ConfigError, Settings
@@ -24,7 +27,8 @@ from assistant.formatting import format_brl, format_dt
 from assistant.graph import CaseGraph, build_graph, round_input, sqlite_checkpointer, thread_config
 from assistant.llm import NoLanguageModel
 from assistant.nodes import Deps
-from assistant.state import CancelProposal, CaseState, CloseRequest, Proposal, RecordProposal
+from assistant.prompts import REPLY_PROMPT_VERSION
+from assistant.state import CancelProposal, CaseState, CloseRequest, Proposal, RecordProposal, SuggestedReply
 
 RESOLUTIONS: dict[str, tuple[CaseResolution, str]] = {
     "1": ("payment_kept", "pagamento mantido"),
@@ -37,6 +41,8 @@ HELP = """Digite o que a cliente perguntou ou pediu, numa frase. Comandos:
   /fatos     mostra de novo os fatos do atendimento
   /encerrar  registra o desfecho e encerra o caso
   /retomar   repete uma ação aprovada que não terminou
+  /util      avalia a última fala sugerida como útil
+  /nao-util  avalia a última fala sugerida como não útil
   /ajuda     mostra esta ajuda
   /sair      sai sem encerrar (o atendimento fica salvo)"""
 
@@ -115,13 +121,17 @@ class Session:
     case_id: CaseID
     ask: Ask
     show: Show
+    # A última fala sugerida e o span da rodada que a sugeriu, para o
+    # feedback do gerente ficar ligado a ela no trace.
+    _last_reply: tuple[SpanContext, SuggestedReply] | None = field(default=None, init=False)
+    _rated: bool = field(default=False, init=False)
 
     async def run(self) -> None:
         """Abre o atendimento, ou retoma de onde parou, e conversa até /sair."""
         if await self._resume_pending():
             return
         # A abertura não pega BankError: um caso que não existe encerra o CLI.
-        out = await self.graph.ainvoke(round_input(self.case_id), self._config, context=self.deps)
+        out = await self._invoke(round_input(self.case_id), "open")
         self.show(format_facts(out["handoff"], out["customer"], out["payment"]))
         if out["handoff"].for_manager.status == "closed":
             self.show("\nEste atendimento já está encerrado.")
@@ -148,7 +158,7 @@ class Session:
                 # Uma rodada vazia relê a transação: o antifraude pode tê-la
                 # liberado depois da última fala, e o checkpoint mostraria a velha.
                 try:
-                    out = await self.graph.ainvoke(round_input(self.case_id), self._config, context=self.deps)
+                    out = await self._invoke(round_input(self.case_id), "refresh")
                 except BankError as err:
                     self.show(f"erro: {err}")
                     return False
@@ -157,15 +167,17 @@ class Session:
                 if not stalled:
                     self.show("Não há ação para retomar.")
                     return False
-                return await self._step(None)
+                return await self._step(None, "resume")
+            case "/util" | "/nao-util":
+                self._rate(useful=text == "/util")
             case "/encerrar":
                 close = await self._ask_close()
                 if close is not None:
-                    return await self._step(round_input(self.case_id, close=close))
+                    return await self._step(round_input(self.case_id, close=close), "close")
             case _ if text.startswith("/"):
                 self.show("Comando desconhecido. Digite /ajuda.")
             case _:
-                return await self._step(round_input(self.case_id, utterance=text))
+                return await self._step(round_input(self.case_id, utterance=text), "utterance")
         return False
 
     async def _resume_pending(self) -> bool:
@@ -173,12 +185,12 @@ class Session:
         snapshot = await self.graph.aget_state(self._config)
         if snapshot.interrupts:
             self.show("Este atendimento tem uma ação esperando a sua aprovação.")
-            return await self._step(None)
+            return await self._step(None, "resume")
         if snapshot.next:
             self.show(STALLED_NOTICE)
         return False
 
-    async def _step(self, graph_input: CaseState | None) -> bool:
+    async def _step(self, graph_input: CaseState | None, kind: telemetry.RoundKind) -> bool:
         """Roda o grafo e, a cada pausa, pede a aprovação e retoma.
 
         Sem entrada, o LangGraph continua do ponto em que parou: a pergunta
@@ -187,8 +199,7 @@ class Session:
         pending: CaseState | Command[bool] | None = graph_input
         while True:
             try:
-                # Any: o ainvoke tipa a saída como dict solto; ela é um CaseState mais o __interrupt__.
-                out: Any = await self.graph.ainvoke(pending, self._config, context=self.deps)
+                out = await self._invoke(pending, kind)
             except BankError as err:
                 self.show(f"erro: {err}")
                 if await self._stalled():
@@ -206,6 +217,45 @@ class Session:
             answer = await self.ask("Aprovar? Digite sim para executar; qualquer outra resposta descarta: ")
             # Sempre True ou False: o LangGraph falha ao retomar com None.
             pending = Command(resume=(answer or "").strip().lower() in ("s", "sim"))
+            kind = "resume"
+
+    async def _invoke(self, graph_input: CaseState | Command[bool] | None, kind: telemetry.RoundKind) -> Any:
+        """Uma execução do grafo, medida (ADR 0010).
+
+        Any: o ainvoke tipa a saída como dict solto; ela é um CaseState mais o __interrupt__.
+        """
+        with telemetry.round_span(kind) as span:
+            out: Any = await self.graph.ainvoke(graph_input, self._config, context=self.deps)
+            telemetry.annotate_round(span, out)
+        reply = out.get("reply")
+        # Ao retomar uma aprovação, a fala da proposta continua no estado: a
+        # avaliação fica com a rodada que a sugeriu.
+        if reply is not None and (self._last_reply is None or self._last_reply[1] != reply):
+            self._last_reply = (span.get_span_context(), reply)
+            self._rated = False
+        elif reply is None and kind in ("utterance", "close"):
+            # A avaliação vale para a última rodada: sem isso, um /nao-util
+            # depois de uma fala sem sugestão cairia na fala de antes.
+            self._last_reply = None
+        return out
+
+    def _rate(self, *, useful: bool) -> None:
+        """O feedback do gerente sobre a última fala sugerida, uma vez por fala."""
+        if self._last_reply is None:
+            self.show("A última rodada não sugeriu uma fala: não há o que avaliar.")
+            return
+        if self._rated:
+            self.show("Esta fala já foi avaliada.")
+            return
+        span_context, reply = self._last_reply
+        prompt_version = REPLY_PROMPT_VERSION if reply.source == "llm" else None
+        sent = telemetry.record_feedback(
+            span_context, useful=useful, source=reply.source, prompt_version=prompt_version
+        )
+        self._rated = True
+        label = "útil" if useful else "não útil"
+        suffix = "" if sent else " A telemetria está desligada: a avaliação não foi enviada."
+        self.show(f"Avaliação registrada: {label}.{suffix}")
 
     async def _ask_close(self) -> CloseRequest | None:
         options = "  ".join(f"{key}) {label}" for key, (_, label) in RESOLUTIONS.items())
@@ -272,6 +322,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="assistente", description=__doc__)
     parser.add_argument("case_id", help="id do atendimento aberto pelo gerente, como case_01")
     args = parser.parse_args(argv)
+    shutdown_telemetry = telemetry.setup(version("assistente-agent"))
     try:
         settings = Settings.from_env()
         asyncio.run(serve(args.case_id, settings))
@@ -281,6 +332,8 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("\nAtendimento salvo. Abra de novo com o mesmo case_id para continuar.", file=sys.stderr)
         return 130
+    finally:
+        shutdown_telemetry()
     return 0
 
 

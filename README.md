@@ -58,14 +58,15 @@ O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 30 minutos e é 
 
 ### Telemetria
 
-O servidor exporta traces e métricas por OpenTelemetry quando `OTEL_EXPORTER_OTLP_ENDPOINT` está definido ([ADR 0010](docs/adr/0010-telemetria-com-opentelemetry.md)). Sem ela, nada é exportado. Para ver localmente, com Docker:
+O servidor e o agente exportam traces e métricas por OpenTelemetry quando `OTEL_EXPORTER_OTLP_ENDPOINT` está definido ([ADR 0010](docs/adr/0010-telemetria-com-opentelemetry.md)). Sem ela, nada é exportado. Para ver localmente, com Docker:
 
 ```bash
 make obs-up                       # Grafana em http://localhost:3000 e coletor OTLP na porta 4318
 make mcp-run                      # com OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 descomentada no .env
+make agent-run                    # o mesmo .env liga a telemetria do agente
 ```
 
-O dashboard "Servidor MCP: tools", na pasta "Assistente do gerente", mostra o volume, a taxa de erro, a latência e as recusas do banco por tool, e os traces recentes. `make obs-down` derruba o container.
+Na pasta "Assistente do gerente" do Grafana há dois dashboards. "Servidor MCP: tools" mostra o volume, a taxa de erro, a latência e as recusas do banco por tool. "Agente: rodadas e LLM" mostra a latência das rodadas e de cada nó do grafo, a latência, os tokens e o custo de cada etapa de LLM e as avaliações do gerente. Um trace vai da fala do gerente às tools no servidor. No CLI, `/util` e `/nao-util` avaliam a última fala sugerida. `make obs-down` derruba o container.
 
 A CI roda em todo PR três jobs: o servidor (`make mcp-lint` e `make mcp-test`), o agente (`make agent-lint` e `make agent-test`) e o e2e (`make agent-e2e`), que sobe o servidor Go com o seed e roda o agente contra ele.
 

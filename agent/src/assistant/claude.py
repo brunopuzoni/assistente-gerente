@@ -10,10 +10,11 @@ import time
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Literal, Self
 
-from anthropic import APIError, AsyncAnthropic
+from anthropic import APIError, AsyncAnthropic, OpenTelemetryOptions
 from anthropic.types import Message, ParsedMessage
 from pydantic import BaseModel, ConfigDict, ValidationError
 
+from assistant import telemetry
 from assistant.config import Settings
 from assistant.contract import ForCustomer
 from assistant.llm import Intent, LLMUnavailableError
@@ -46,6 +47,13 @@ CLASSIFY_MAX_TOKENS = 2048
 REPLY_MAX_TOKENS = 4096
 
 
+# Fixado em código: passar a opção faz o SDK ignorar as variáveis
+# ANTHROPIC_OPEN_TELEMETRY*, e uma delas poria nos spans o prompt e a resposta,
+# com os fatos do caso (ADR 0010). Sem propagação, o trace id não vai para a
+# API: ele só serviria ao tracing do lado da Anthropic, que a POC não usa.
+OPEN_TELEMETRY: OpenTelemetryOptions = {"traces": {"content_mode": "metadata_only"}, "propagation": False}
+
+
 class _IntentChoice(BaseModel):
     """O formato da saída estruturada: a API restringe a intenção ao enum."""
 
@@ -71,6 +79,7 @@ class ClaudeLLM:
             api_key=settings.anthropic_api_key.get_secret_value(),
             timeout=TIMEOUT_SECONDS,
             max_retries=MAX_RETRIES,
+            open_telemetry=OPEN_TELEMETRY,
         )
         return cls(client, settings.classifier_model, settings.reply_model)
 
@@ -132,17 +141,27 @@ class ClaudeLLM:
             usage = response.usage if response is not None else None
             if response is not None and response.stop_reason != "end_turn":
                 outcome = f"stop_{response.stop_reason}"
+            duration = time.monotonic() - start
             log.info(
                 "llm call",
                 extra={
                     "stage": stage,
                     "model": model,
                     "prompt_version": prompt_version,
-                    "duration_ms": round((time.monotonic() - start) * 1000),
+                    "duration_ms": round(duration * 1000),
                     "input_tokens": usage.input_tokens if usage else None,
                     "output_tokens": usage.output_tokens if usage else None,
                     "outcome": outcome,
                 },
+            )
+            telemetry.record_llm_call(
+                stage=stage,
+                model=model,
+                prompt_version=prompt_version,
+                duration_s=duration,
+                input_tokens=usage.input_tokens if usage else None,
+                output_tokens=usage.output_tokens if usage else None,
+                error_type=None if outcome == "ok" else outcome,
             )
         # Recusa, max_tokens ou pausa: o texto, se houver, está incompleto ou
         # não é uma resposta. Melhor o aviso do que meia fala.
