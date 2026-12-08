@@ -50,9 +50,21 @@ def route_round(state: CaseState) -> str:
 
 
 def route_by_intent(state: CaseState) -> str:
-    """Sem intenção, o classificador falhou e o aviso já está no estado."""
+    """Sem intenção, o classificador falhou e o aviso já está no estado.
+
+    As intenções conhecidas passam antes pela consulta fixa à base.
+    """
     intent = state.get("intent")
-    return END if intent is None else INTENT_ROUTES[intent]
+    if intent is None:
+        return END
+    return "fetch_guidance" if intent in nodes.GUIDANCE_QUERIES else INTENT_ROUTES[intent]
+
+
+def route_after_guidance(state: CaseState) -> str:
+    intent = state.get("intent")
+    if intent is None:
+        raise nodes.GraphStateError("fetch_guidance sem intenção")
+    return INTENT_ROUTES[intent]
 
 
 def route_proposal(state: CaseState) -> str:
@@ -68,6 +80,7 @@ def build_graph(checkpointer: BaseCheckpointSaver[str]) -> CaseGraph:
     g.add_node("start_round", _traced("start_round", nodes.start_round))
     g.add_node("load_case", _traced("load_case", _with_deps(nodes.load_case)))
     g.add_node("classify", _traced("classify", _with_deps(nodes.classify)))
+    g.add_node("fetch_guidance", _traced("fetch_guidance", _with_deps(nodes.fetch_guidance)))
     g.add_node("draft_reply", _traced("draft_reply", _with_deps(nodes.draft_reply)))
     g.add_node("answer_question", _traced("answer_question", _with_deps(nodes.answer_question)))
     g.add_node("check_reply", _traced("check_reply", nodes.check_reply))
@@ -81,7 +94,10 @@ def build_graph(checkpointer: BaseCheckpointSaver[str]) -> CaseGraph:
     g.add_edge(START, "start_round")
     g.add_edge("start_round", "load_case")
     g.add_conditional_edges("load_case", route_round, ["classify", "propose_record", END])
-    g.add_conditional_edges("classify", route_by_intent, [*set(INTENT_ROUTES.values()), END])
+    direct = sorted({route for intent, route in INTENT_ROUTES.items() if intent not in nodes.GUIDANCE_QUERIES})
+    g.add_conditional_edges("classify", route_by_intent, [*direct, "fetch_guidance", END])
+    after_guidance = sorted({INTENT_ROUTES[intent] for intent in nodes.GUIDANCE_QUERIES})
+    g.add_conditional_edges("fetch_guidance", route_after_guidance, after_guidance)
     g.add_edge("draft_reply", "check_reply")
     g.add_edge("answer_question", "check_reply")
     g.add_edge("check_reply", END)

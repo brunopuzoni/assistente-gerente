@@ -5,6 +5,7 @@ importa o LangGraph, exceto a aprovação, que pausa o grafo: trocar o grafo
 por um loop próprio reaproveita todos os outros.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from langgraph.types import interrupt
@@ -14,13 +15,15 @@ from assistant.contract import (
     CancelResult,
     CustomerID,
     ForCustomer,
+    Guidance,
+    GuidanceForCustomer,
     Payment,
     PaymentForCustomer,
     PaymentStatus,
     RecordResult,
 )
 from assistant.formatting import format_brl, format_dt
-from assistant.llm import IntentClassifier, LanguageModel, LLMUnavailableError
+from assistant.llm import Intent, IntentClassifier, LanguageModel, LLMUnavailableError
 from assistant.prompts import ANSWER_PROMPT_VERSION, REPLY_PROMPT_VERSION
 from assistant.state import (
     CancelProposal,
@@ -29,7 +32,7 @@ from assistant.state import (
     SuggestedReply,
     new_idempotency_key,
 )
-from assistant.verify import find_leaks
+from assistant.verify import find_bad_citations, find_leaks, split_citations
 
 
 class GraphStateError(RuntimeError):
@@ -60,6 +63,16 @@ SAFETY_GUIDANCE = (
     "como um telefone que você já tinha ou um endereço conhecido."
 )
 
+# A consulta fixa de cada intenção conhecida (ADR 0009). Escritas com o
+# vocabulário da base e conferidas contra o servidor: a busca é lexical, e uma
+# consulta com outras palavras para o mesmo assunto voltaria vazia.
+GUIDANCE_QUERIES: dict[Intent, str] = {
+    "deadline_question": "prazo da análise de segurança do PIX",
+    "account_question": "o valor do PIX em análise não foi perdido e a conta não fica bloqueada",
+    "third_party_question": "cliente insiste em saber o motivo da análise",
+    "cancel_request": "antes de cancelar um PIX em análise",
+}
+
 REPHRASE_NOTICE = (
     "Não identifiquei o pedido. Reformule em uma frase o que a cliente perguntou ou pediu, "
     "por exemplo: o prazo da análise, a situação da conta, o motivo da retenção ou o cancelamento."
@@ -74,6 +87,9 @@ REJECTED_NOTICE = "Ação descartada. Nada foi alterado."
 STATUS_CHANGE_NOTICE = (
     "A transação mudou durante o atendimento: estava {before} e agora está {now}. "
     "A conversa com o app é de antes dessa mudança."
+)
+GUIDANCE_NOT_FOUND_NOTICE = (
+    "A base de conhecimento não tem trecho para esta pergunta. Confirme a regra antes de passá-la à cliente."
 )
 LEAK_NOTICE = (
     "A fala do assistente foi descartada pelo verificador de sigilo ({reasons}). "
@@ -98,6 +114,7 @@ def start_round(state: CaseState) -> CaseState:
         "approved": None,
         "result": None,
         "looked_up": (),
+        "guidance": (),
         "status_change": None,
     }
 
@@ -133,32 +150,59 @@ async def classify(state: CaseState, deps: Deps) -> CaseState:
         return {"notice": CLASSIFIER_DOWN_NOTICE}
 
 
+async def fetch_guidance(state: CaseState, deps: Deps) -> CaseState:
+    """A consulta fixa da intenção, feita em código: determinística e testável.
+
+    Um erro do banco sobe como nas outras leituras. A base está no mesmo
+    servidor do caso, e um servidor fora do ar já pararia o load_case.
+    """
+    intent: Intent = _require(state.get("intent"), "fetch_guidance sem intenção")
+    guidance = await deps.bank.search_guidance(GUIDANCE_QUERIES[intent])
+    return {"guidance": (guidance,)}
+
+
 async def draft_reply(state: CaseState, deps: Deps) -> CaseState:
     """Pede ao LLM a fala sugerida, só com o que pode ser dito à cliente."""
     utterance = _require(state.get("utterance"), "draft_reply sem fala do gerente")
+    facts = [*_customer_facts(state), *_guidance_facts(state.get("guidance", ()))]
     try:
-        text = await deps.model.draft_reply(utterance, _customer_facts(state))
+        text = await deps.model.draft_reply(utterance, facts)
     except LLMUnavailableError:
         return {"notice": REPLY_DOWN_NOTICE}
-    return {"reply": SuggestedReply(text=text, source="llm", prompt_version=REPLY_PROMPT_VERSION)}
+    return {"reply": _llm_reply(text, REPLY_PROMPT_VERSION)}
+
+
+def _llm_reply(raw: str, prompt_version: str) -> SuggestedReply:
+    text, citations = split_citations(raw)
+    return SuggestedReply(text=text, source="llm", prompt_version=prompt_version, citations=citations)
+
+
+def _guidance_facts(guidance: Sequence[Guidance]) -> list[GuidanceForCustomer]:
+    return [g.for_customer for g in guidance if g.for_customer.passages]
 
 
 class CaseReader:
     """As leituras do passo com autonomia, presas à cliente do caso.
 
-    Guarda os pagamentos inteiros que leu: o modelo recebe só a seção da
-    cliente, e o verificador precisa da do gerente.
+    Guarda as respostas inteiras que leu: o modelo recebe só a seção da
+    cliente, e o verificador e o briefing precisam da do gerente.
     """
 
     def __init__(self, bank: BankClient, customer_id: CustomerID) -> None:
         self._bank = bank
         self._customer_id = customer_id
         self.payments: list[Payment] = []
+        self.guidance: list[Guidance] = []
 
     async def recent_payments(self, limit: int) -> list[PaymentForCustomer]:
         recent = await self._bank.list_recent_payments(self._customer_id, limit)
         self.payments.extend(recent.payments)
         return [p.for_customer for p in recent.payments]
+
+    async def search_guidance(self, query: str) -> GuidanceForCustomer:
+        guidance = await self._bank.search_guidance(query)
+        self.guidance.append(guidance)
+        return guidance.for_customer
 
 
 async def answer_question(state: CaseState, deps: Deps) -> CaseState:
@@ -169,10 +213,16 @@ async def answer_question(state: CaseState, deps: Deps) -> CaseState:
         text = await deps.model.answer_question(utterance, _customer_facts(state), reader)
     except LLMUnavailableError:
         return {"notice": REPLY_DOWN_NOTICE}
-    return {
-        "reply": SuggestedReply(text=text, source="llm", prompt_version=ANSWER_PROMPT_VERSION),
+    update: CaseState = {
+        "reply": _llm_reply(text, ANSWER_PROMPT_VERSION),
         "looked_up": tuple(reader.payments),
+        "guidance": tuple(reader.guidance),
     }
+    # O modelo buscou uma regra e a base não tinha: o gerente precisa saber
+    # que a fala não se apoia em nenhum trecho.
+    if reader.guidance and not any(g.found for g in reader.guidance):
+        update["notice"] = GUIDANCE_NOT_FOUND_NOTICE
+    return update
 
 
 def _customer_facts(state: CaseState) -> list[ForCustomer]:
@@ -189,11 +239,24 @@ def check_reply(state: CaseState) -> CaseState:
         return {}
     handoff, customer, payment = state["handoff"], state["customer"], state["payment"]
     payments = [payment, *state.get("looked_up", ())]
+    guidance = state.get("guidance", ())
     leaks = find_leaks(
         reply.text,
-        [handoff.for_manager, customer.for_manager, *(p.for_manager for p in payments)],
-        [handoff.for_customer, customer.for_customer, *(p.for_customer for p in payments)],
+        [
+            handoff.for_manager,
+            customer.for_manager,
+            *(p.for_manager for p in payments),
+            *(g.for_manager for g in guidance),
+        ],
+        [
+            handoff.for_customer,
+            customer.for_customer,
+            *(p.for_customer for p in payments),
+            *(g.for_customer for g in guidance),
+        ],
     )
+    citable = {p.id for g in guidance for p in g.for_customer.passages}
+    leaks += find_bad_citations(reply.text, reply.citations, citable)
     if not leaks:
         return {}
     return {

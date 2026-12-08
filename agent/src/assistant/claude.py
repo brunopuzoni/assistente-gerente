@@ -35,6 +35,7 @@ from assistant.prompts import (
     REPLY_PROMPT_VERSION,
     REPLY_SYSTEM,
     classify_message,
+    render_guidance,
     render_payments,
     reply_message,
 )
@@ -87,6 +88,31 @@ RECENT_PAYMENTS_TOOL: ToolParam = {
     },
 }
 
+SEARCH_GUIDANCE_TOOL: ToolParam = {
+    "name": "search_guidance",
+    "description": (
+        "Busca na base de conhecimento do banco os trechos que podem ser ditos à cliente: regras do PIX e "
+        "da devolução pelo MED, prazos, cancelamento, golpes comuns e orientação de segurança. Cada trecho "
+        "vem com um id entre colchetes, para citar na fala. Use quando a pergunta for sobre uma regra, um "
+        "prazo, um procedimento ou uma orientação que não está nos fatos. A busca é por palavras: use os "
+        "termos do assunto, como prazo, devolução, MED, cancelar ou golpe."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "query": {
+                "type": "string",
+                "minLength": 3,
+                "maxLength": 300,
+                "description": "A pergunta, em poucas palavras, sem dados da cliente.",
+            }
+        },
+        "required": ["query"],
+        "additionalProperties": False,
+    },
+}
+ANSWER_TOOLS: list[ToolParam] = [RECENT_PAYMENTS_TOOL, SEARCH_GUIDANCE_TOOL]
+
 
 # Fixado em código: passar a opção faz o SDK ignorar as variáveis
 # ANTHROPIC_OPEN_TELEMETRY*, e uma delas poria nos spans o prompt e a resposta,
@@ -109,6 +135,12 @@ class _RecentPaymentsInput(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     limit: int = Field(ge=1, le=10)
+
+
+class _SearchGuidanceInput(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    query: str = Field(min_length=3, max_length=300)
 
 
 class ClaudeLLM:
@@ -165,8 +197,8 @@ class ClaudeLLM:
     async def answer_question(self, utterance: str, facts: Sequence[ForCustomer], lookup: CaseLookup) -> str:
         """O loop de tool use do passo com autonomia, escrito à mão (ADR 0005).
 
-        O modelo só vê a tool de leitura de pagamentos, presa à cliente do caso,
-        e o resultado volta só com as seções ForCustomer. Toda falha do modelo
+        O modelo só vê as tools de leitura, a de pagamentos presa à cliente do
+        caso, e os resultados voltam só com as seções ForCustomer. Toda falha do modelo
         vira LLMUnavailableError; um erro do banco sobe como nas outras leituras.
         """
         messages: list[MessageParam] = [{"role": "user", "content": reply_message(utterance, facts)}]
@@ -197,7 +229,7 @@ class ClaudeLLM:
             model=self._reply_model,
             max_tokens=ANSWER_MAX_TOKENS,
             system=ANSWER_SYSTEM,
-            tools=[RECENT_PAYMENTS_TOOL],
+            tools=ANSWER_TOOLS,
             tool_choice=choice,
             messages=messages,
             output_config={"effort": ANSWER_EFFORT},
@@ -271,14 +303,21 @@ def _reply_text(response: Message) -> str:
 
 async def _run_tool(use: ToolUseBlock, lookup: CaseLookup) -> ToolResultBlockParam:
     """Executa a leitura pedida. Uma entrada fora do esperado volta ao modelo como erro."""
-    if use.name != RECENT_PAYMENTS_TOOL["name"]:
+    if use.name == RECENT_PAYMENTS_TOOL["name"]:
+        try:
+            payments_args = _RecentPaymentsInput.model_validate(use.input)
+        except ValidationError:
+            return _tool_error(use, "Entrada inválida: limit deve ser um inteiro de 1 a 10.")
+        content = render_payments(await lookup.recent_payments(payments_args.limit))
+    elif use.name == SEARCH_GUIDANCE_TOOL["name"]:
+        try:
+            search_args = _SearchGuidanceInput.model_validate(use.input)
+        except ValidationError:
+            return _tool_error(use, "Entrada inválida: query deve ser um texto de 3 a 300 caracteres.")
+        content = render_guidance(await lookup.search_guidance(search_args.query))
+    else:
         return _tool_error(use, "Ferramenta desconhecida.")
-    try:
-        args = _RecentPaymentsInput.model_validate(use.input)
-    except ValidationError:
-        return _tool_error(use, "Entrada inválida: limit deve ser um inteiro de 1 a 10.")
-    payments = await lookup.recent_payments(args.limit)
-    return {"type": "tool_result", "tool_use_id": use.id, "content": render_payments(payments)}
+    return {"type": "tool_result", "tool_use_id": use.id, "content": content}
 
 
 def _tool_error(use: ToolUseBlock, text: str) -> ToolResultBlockParam:

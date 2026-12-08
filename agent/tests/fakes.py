@@ -7,7 +7,14 @@ from uuid import UUID
 from mcp import Client
 
 from assistant.bank import BankClient, UnavailableError
-from assistant.contract import CancelResult, CaseID, ForCustomer, PaymentForCustomer, PaymentID
+from assistant.contract import (
+    CancelResult,
+    CaseID,
+    ForCustomer,
+    GuidanceForCustomer,
+    PaymentForCustomer,
+    PaymentID,
+)
 from assistant.llm import CaseLookup, Intent, LLMUnavailableError
 
 
@@ -34,8 +41,11 @@ class FakeLanguageModel:
     down: bool = False
     # Os limites das leituras que o answer_question faz, em ordem.
     lookups: list[int] = field(default_factory=list)
+    # As buscas na base que o answer_question faz, em ordem, depois das leituras.
+    searches: list[str] = field(default_factory=list)
     seen: list[tuple[str, tuple[ForCustomer, ...]]] = field(default_factory=list)
     looked_up: list[PaymentForCustomer] = field(default_factory=list)
+    found: list[GuidanceForCustomer] = field(default_factory=list)
 
     async def draft_reply(self, utterance: str, facts: Sequence[ForCustomer]) -> str:
         self.seen.append((utterance, tuple(facts)))
@@ -48,6 +58,8 @@ class FakeLanguageModel:
         self.seen.append((utterance, tuple(facts)))
         for limit in self.lookups:
             self.looked_up.extend(await lookup.recent_payments(limit))
+        for query in self.searches:
+            self.found.append(await lookup.search_guidance(query))
         if self.down:
             raise LLMUnavailableError("fake fora do ar")
         return self.reply
@@ -61,6 +73,9 @@ class FakeLookup:
 
     async def recent_payments(self, limit: int) -> list[PaymentForCustomer]:
         return self.payments[:limit]
+
+    async def search_guidance(self, query: str) -> GuidanceForCustomer:
+        return GuidanceForCustomer(passages=())
 
 
 class LostResponseBank(BankClient):

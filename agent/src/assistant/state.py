@@ -27,7 +27,9 @@ from assistant.contract import (
     CaseNotes,
     CaseResolution,
     Customer,
+    Guidance,
     Handoff,
+    PassageID,
     Payment,
     PaymentID,
     RecordResult,
@@ -83,6 +85,9 @@ class SuggestedReply(_Model):
     # A versão do prompt que gerou a fala, para a avaliação do gerente
     # apontar para ela. Só existe quando source é "llm".
     prompt_version: str | None = None
+    # Os trechos da base que a fala cita, já fora do texto. O verificador
+    # confere que cada um veio de um for_customer recuperado nesta rodada.
+    citations: tuple[PassageID, ...] = ()
 
 
 class CaseState(TypedDict, total=False):
@@ -119,6 +124,10 @@ class CaseState(TypedDict, total=False):
     # O que o passo com autonomia leu do banco nesta rodada. O verificador
     # precisa das seções do gerente desses pagamentos para barrar a fala.
     looked_up: tuple[Payment, ...]
+    # Tudo o que a base de conhecimento devolveu nesta rodada, pela consulta
+    # fixa da intenção ou pelo passo com autonomia. As seções da cliente são
+    # o que a fala pode citar; as do gerente vão para o briefing.
+    guidance: tuple[Guidance, ...]
 
 
 def _models_in(annotation: object) -> set[type[BaseModel]]:
@@ -126,7 +135,7 @@ def _models_in(annotation: object) -> set[type[BaseModel]]:
         return {annotation}
     if isinstance(annotation, TypeAliasType):
         return _models_in(annotation.__value__)
-    if get_origin(annotation) in (Union, types.UnionType, Annotated):
+    if get_origin(annotation) in (Union, types.UnionType, Annotated, tuple):
         return set().union(*(_models_in(arg) for arg in get_args(annotation)))
     return set()
 

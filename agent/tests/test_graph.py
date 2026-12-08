@@ -11,12 +11,13 @@ from mcp import Client
 
 from assistant import nodes
 from assistant.bank import UnavailableError
-from assistant.contract import CancelResult, Payment
+from assistant.contract import CancelResult, Guidance, Passage, Payment
 from assistant.graph import (
     INTENT_ROUTES,
     CaseGraph,
     build_graph,
     round_input,
+    route_after_guidance,
     route_approval,
     route_by_intent,
     route_proposal,
@@ -51,11 +52,15 @@ async def opened(graph: CaseGraph, deps: Deps) -> None:
 
 
 def test_every_intent_routes_to_a_node(graph: CaseGraph) -> None:
-    nodes = set(graph.get_graph().nodes)
+    graph_nodes = set(graph.get_graph().nodes)
 
     for intent, node in INTENT_ROUTES.items():
-        assert route_by_intent({"intent": intent}) == node
-        assert node in nodes
+        if intent in nodes.GUIDANCE_QUERIES:
+            assert route_by_intent({"intent": intent}) == "fetch_guidance"
+            assert route_after_guidance({"intent": intent}) == node
+        else:
+            assert route_by_intent({"intent": intent}) == node
+        assert node in graph_nodes
 
 
 def test_routers_end_the_round_when_there_is_nothing_to_do() -> None:
@@ -98,6 +103,40 @@ async def test_third_party_question_never_reaches_the_llm(
 
     assert out["reply"].source == "fixed"
     assert model.seen == []
+    # A fala segue fixa, e a busca fixa ainda traz o briefing do gerente.
+    assert len(out["guidance"]) == 1
+
+
+@pytest.mark.anyio
+async def test_a_deadline_reply_cites_the_passage_it_used(
+    graph: CaseGraph, deps: Deps, data: FakeData, model: FakeLanguageModel
+) -> None:
+    model.reply = "A análise termina em até 72 horas [gdn_prz01]."
+    await opened(graph, deps)
+
+    out = await say(graph, deps, "Quando o dinheiro cai?")
+
+    assert ("search_guidance", {"query": nodes.GUIDANCE_QUERIES["deadline_question"], "limit": 5}) in data.calls
+    assert out["reply"].text == "A análise termina em até 72 horas."
+    assert out["reply"].citations == ("gdn_prz01",)
+    assert out["notice"] is None
+
+
+@pytest.mark.anyio
+async def test_a_citation_from_an_earlier_round_is_refused(
+    graph: CaseGraph, deps: Deps, classifier: FakeClassifier, model: FakeLanguageModel
+) -> None:
+    # O trecho foi recuperado na rodada anterior. A rodada zera o que a
+    # base devolveu, e a fala só pode citar o que veio nesta.
+    classifier.intents["E o PIX do mercado?"] = "open_question"
+    await opened(graph, deps)
+    await say(graph, deps, "Quando o dinheiro cai?")
+    model.reply = "A análise termina em até 72 horas [gdn_prz01]."
+
+    out = await say(graph, deps, "E o PIX do mercado?")
+
+    assert out["reply"].source == "fixed"
+    assert "gdn_prz01" in out["notice"]
 
 
 @pytest.mark.anyio
@@ -328,6 +367,19 @@ async def test_what_the_lookup_step_read_survives_the_checkpoint(
         snapshot = await g.aget_state(CONFIG)
 
     assert all(isinstance(p, Payment) for p in snapshot.values["looked_up"])
+
+
+@pytest.mark.anyio
+async def test_what_the_search_returned_survives_the_checkpoint(tmp_path: Path, deps: Deps) -> None:
+    async with sqlite_checkpointer(tmp_path / "agente.db") as saver:
+        g = build_graph(saver)
+        await g.ainvoke(round_input(CASE), CONFIG, context=deps)
+        await g.ainvoke(round_input(CASE, "Quando o dinheiro cai?"), CONFIG, context=deps)
+        snapshot = await g.aget_state(CONFIG)
+
+    (guidance,) = snapshot.values["guidance"]
+    assert isinstance(guidance, Guidance)
+    assert isinstance(guidance.for_customer.passages[0], Passage)
 
 
 @pytest.mark.anyio

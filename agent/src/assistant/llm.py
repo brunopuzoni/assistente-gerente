@@ -8,7 +8,7 @@ não muda o grafo.
 from collections.abc import Sequence
 from typing import Literal, Protocol, get_args
 
-from assistant.contract import ForCustomer, PaymentForCustomer
+from assistant.contract import ForCustomer, GuidanceForCustomer, PaymentForCustomer
 
 type Intent = Literal[
     "deadline_question",
@@ -43,6 +43,10 @@ class CaseLookup(Protocol):
     """
 
     async def recent_payments(self, limit: int) -> Sequence[PaymentForCustomer]: ...
+
+    async def search_guidance(self, query: str) -> GuidanceForCustomer:
+        """Os trechos da base que podem ser ditos à cliente. Os do gerente ficam no código."""
+        ...
 
 
 class LanguageModel(Protocol):

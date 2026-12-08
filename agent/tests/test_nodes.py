@@ -1,7 +1,16 @@
 import pytest
 
 from assistant import nodes
-from assistant.contract import CancelResult, ForCustomer, ForManager, PaymentForCustomer, RecordResult
+from assistant.contract import (
+    CancelResult,
+    ForCustomer,
+    ForManager,
+    Guidance,
+    GuidanceForCustomer,
+    PaymentForCustomer,
+    RecordResult,
+)
+from assistant.llm import Intent
 from assistant.nodes import Deps, GraphStateError
 from assistant.prompts import ANSWER_PROMPT_VERSION
 from assistant.state import CancelProposal, CaseState, CloseRequest, RecordProposal, new_idempotency_key
@@ -26,6 +35,7 @@ def test_start_round_clears_the_previous_output() -> None:
         "approved": None,
         "result": None,
         "looked_up": (),
+        "guidance": (),
         "status_change": None,
     }
 
@@ -109,6 +119,112 @@ async def test_answer_question_reads_only_the_case_customer(
     assert update["reply"].prompt_version == ANSWER_PROMPT_VERSION
     (_, facts) = model.seen[0]
     assert all(isinstance(f, ForCustomer) and not isinstance(f, ForManager) for f in facts)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("intent", list(nodes.GUIDANCE_QUERIES))
+async def test_fetch_guidance_runs_the_fixed_query_of_the_intent(deps: Deps, data: FakeData, intent: Intent) -> None:
+    update = await nodes.fetch_guidance({"intent": intent}, deps)
+
+    assert data.calls[-1] == ("search_guidance", {"query": nodes.GUIDANCE_QUERIES[intent], "limit": 5})
+    assert len(update["guidance"]) == 1
+
+
+@pytest.mark.anyio
+async def test_draft_reply_gets_the_customer_passages_and_drops_the_markers(
+    deps: Deps, model: FakeLanguageModel
+) -> None:
+    state = await loaded(deps, utterance="Quando o dinheiro cai?")
+    state.update(await nodes.fetch_guidance({"intent": "deadline_question"}, deps))
+    model.reply = "A análise termina em até 72 horas [gdn_prz01]."
+
+    update = await nodes.draft_reply(state, deps)
+
+    (_, facts) = model.seen[0]
+    guidance = [f for f in facts if isinstance(f, GuidanceForCustomer)]
+    assert [p.id for g in guidance for p in g.passages] == ["gdn_prz01"]
+    assert update["reply"] is not None
+    assert update["reply"].text == "A análise termina em até 72 horas."
+    assert update["reply"].citations == ("gdn_prz01",)
+
+
+@pytest.mark.anyio
+async def test_answer_question_keeps_what_the_search_returned(deps: Deps, model: FakeLanguageModel) -> None:
+    model.searches = ["devolução golpe"]
+    state = await loaded(deps, utterance="Ela caiu num golpe antes?")
+
+    update = await nodes.answer_question(state, deps)
+
+    # O modelo vê só a seção da cliente; o estado guarda as duas.
+    assert all(type(g) is GuidanceForCustomer for g in model.found)
+    assert [type(g) for g in update["guidance"]] == [Guidance]
+    assert "notice" not in update
+
+
+@pytest.mark.anyio
+async def test_a_search_with_nothing_found_is_told_to_the_manager(deps: Deps, model: FakeLanguageModel) -> None:
+    model.searches = ["cheque especial"]
+    state = await loaded(deps, utterance="E o cheque especial?")
+
+    update = await nodes.answer_question(state, deps)
+
+    assert update["notice"] == nodes.GUIDANCE_NOT_FOUND_NOTICE
+    assert update["reply"] is not None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("reply", "reason"),
+    [
+        pytest.param(
+            "A análise leva até 72 horas [gdn_prz02].", "citação fora dos trechos da cliente: gdn_prz02", id="manager"
+        ),
+        pytest.param(
+            "A análise leva até 72 horas [gdn_xyz99].", "citação fora dos trechos da cliente: gdn_xyz99", id="invented"
+        ),
+        pytest.param("A análise leva até 72 horas, gdn_prz01.", "id de trecho no texto da fala", id="stray"),
+    ],
+)
+async def test_check_reply_refuses_a_bad_citation(
+    deps: Deps, model: FakeLanguageModel, reply: str, reason: str
+) -> None:
+    state = await loaded(deps, utterance="Quando o dinheiro cai?")
+    state.update(await nodes.fetch_guidance({"intent": "deadline_question"}, deps))
+    model.reply = reply
+    state.update(await nodes.draft_reply(state, deps))
+
+    update = nodes.check_reply(state)
+
+    assert update["reply"] is not None
+    assert update["reply"].source == "fixed"
+    assert update["notice"] is not None
+    assert reason in update["notice"]
+
+
+@pytest.mark.anyio
+async def test_check_reply_accepts_a_customer_citation(deps: Deps, model: FakeLanguageModel) -> None:
+    state = await loaded(deps, utterance="Quando o dinheiro cai?")
+    state.update(await nodes.fetch_guidance({"intent": "deadline_question"}, deps))
+    model.reply = "A análise termina em até 72 horas [gdn_prz01]."
+    state.update(await nodes.draft_reply(state, deps))
+
+    assert nodes.check_reply(state) == {}
+
+
+@pytest.mark.anyio
+async def test_check_reply_catches_a_manager_passage_copied_into_the_reply(
+    deps: Deps, data: FakeData, model: FakeLanguageModel
+) -> None:
+    state = await loaded(deps, utterance="Quando o dinheiro cai?")
+    state.update(await nodes.fetch_guidance({"intent": "deadline_question"}, deps))
+    manager_text = next(p["text"] for p in data.guidance if p["id"] == "gdn_prz02")
+    model.reply = manager_text
+    state.update(await nodes.draft_reply(state, deps))
+
+    update = nodes.check_reply(state)
+
+    assert update["reply"] is not None
+    assert update["reply"].source == "fixed"
 
 
 @pytest.mark.anyio

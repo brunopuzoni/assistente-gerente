@@ -21,8 +21,10 @@ from assistant.contract import (
     CustomerForCustomer,
     CustomerForManager,
     ForCustomer,
+    GuidanceForCustomer,
     HandoffForCustomer,
     Message,
+    Passage,
     PaymentForCustomer,
     PaymentForManager,
 )
@@ -77,16 +79,30 @@ OTHER_PAYMENT = PaymentForCustomer(
 )
 
 
+MED = Passage(
+    id="gdn_med01",
+    title="Devolução pelo MED",
+    text="Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias.",
+    rank=1,
+)
+
+
 class FakeLookup:
-    def __init__(self, down: bool = False) -> None:
+    def __init__(self, down: bool = False, passages: tuple[Passage, ...] = (MED,)) -> None:
         self.down = down
+        self.passages = passages
         self.limits: list[int] = []
+        self.queries: list[str] = []
 
     async def recent_payments(self, limit: int) -> list[PaymentForCustomer]:
         self.limits.append(limit)
         if self.down:
             raise UnavailableError("banco fora do ar")
         return [OTHER_PAYMENT]
+
+    async def search_guidance(self, query: str) -> GuidanceForCustomer:
+        self.queries.append(query)
+        return GuidanceForCustomer(passages=self.passages)
 
 
 class FakeAPI:
@@ -195,7 +211,7 @@ async def test_answer_without_lookups_returns_the_text() -> None:
     assert body["model"] == "reply-model"
     assert body["output_config"]["effort"] == "medium"
     assert body["tool_choice"] == {"type": "auto"}
-    assert [tool["name"] for tool in body["tools"]] == ["list_recent_payments"]
+    assert [tool["name"] for tool in body["tools"]] == ["list_recent_payments", "search_guidance"]
 
 
 @pytest.mark.anyio
@@ -218,6 +234,50 @@ async def test_answer_reads_the_payments_and_sends_them_back() -> None:
     assert result["tool_use_id"] == "toolu_1"
     assert "R$ 120,00 para Maria Duarte" in result["content"]
     assert "is_error" not in result
+
+
+def search(query: object, use_id: str = "toolu_1") -> dict[str, Any]:
+    return {"type": "tool_use", "id": use_id, "name": "search_guidance", "input": {"query": query}}
+
+
+@pytest.mark.anyio
+async def test_answer_searches_the_guidance_and_sees_the_ids() -> None:
+    api = in_order(
+        message([search("devolução MED golpe")], stop_reason="tool_use"),
+        message([text("Você pode pedir a devolução pelo app em até 80 dias [gdn_med01].")]),
+    )
+    lookup = FakeLookup()
+
+    reply = await api.llm().answer_question("Ela caiu num golpe, dá para pedir o dinheiro de volta?", FACTS, lookup)
+
+    # O marcador volta como o modelo escreveu: quem o tira do texto é o nó.
+    assert reply.endswith("[gdn_med01].")
+    assert lookup.queries == ["devolução MED golpe"]
+    result = api.bodies[1]["messages"][2]["content"][0]
+    assert "[gdn_med01] Devolução pelo MED: Quem foi vítima de golpe" in result["content"]
+
+
+@pytest.mark.anyio
+async def test_a_search_without_passages_tells_the_model() -> None:
+    api = in_order(message([search("cheque especial")], stop_reason="tool_use"), message([text("Fala.")]))
+
+    await api.llm().answer_question("E o cheque especial?", FACTS, FakeLookup(passages=()))
+
+    result = api.bodies[1]["messages"][2]["content"][0]
+    assert result["content"] == "Nenhum trecho encontrado na base para esta busca."
+    assert "is_error" not in result
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("query", ["ab", "x" * 301, 3], ids=["short", "long", "number"])
+async def test_a_bad_search_goes_back_as_an_error(query: object) -> None:
+    api = in_order(message([search(query)], stop_reason="tool_use"), message([text("Fala.")]))
+    lookup = FakeLookup()
+
+    await api.llm().answer_question("Ela quer saber do MED", FACTS, lookup)
+
+    assert lookup.queries == []
+    assert api.bodies[1]["messages"][2]["content"][0]["is_error"] is True
 
 
 @pytest.mark.anyio
@@ -342,3 +402,10 @@ def test_facts_read_as_the_customer_would() -> None:
     assert "Situação agora: Em análise" in rendered
     assert "Conversa da cliente com o app, antes do atendimento:" in rendered
     assert "350000" not in rendered
+
+
+def test_guidance_reads_with_the_id_to_cite() -> None:
+    rendered = render_facts([GuidanceForCustomer(passages=(MED,))])
+
+    assert rendered.startswith("Trechos da base de conhecimento, que podem ser ditos à cliente:")
+    assert "[gdn_med01] Devolução pelo MED: " in rendered
