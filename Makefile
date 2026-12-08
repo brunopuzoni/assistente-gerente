@@ -15,7 +15,7 @@ SUB ?= G001
 CASE ?= case_01
 PAY ?= pay_01
 
-.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset db-release
+.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset db-release obs-up obs-down
 
 help: ## Lista os alvos
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
@@ -55,3 +55,9 @@ db-reset: ## Apaga e recria o banco de desenvolvimento com o caso da demo (MCP_D
 
 db-release: ## Simula o antifraude liberando a transação PAY=pay_01 (MCP_DB)
 	cd mcp-server && go run ./cmd/devdb release $(PAY)
+
+obs-up: ## Sobe o Grafana com Prometheus e Tempo (http://localhost:3000) e o coletor OTLP na porta 4318
+	docker compose -f observability/compose.yaml up -d
+
+obs-down: ## Derruba o container de observabilidade
+	docker compose -f observability/compose.yaml down
