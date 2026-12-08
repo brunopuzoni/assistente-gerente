@@ -8,7 +8,7 @@ não muda o grafo.
 from collections.abc import Sequence
 from typing import Literal, Protocol, get_args
 
-from assistant.contract import ForCustomer
+from assistant.contract import ForCustomer, PaymentForCustomer
 
 type Intent = Literal[
     "deadline_question",
@@ -31,12 +31,30 @@ class IntentClassifier(Protocol):
         ...
 
 
+class CaseLookup(Protocol):
+    """As leituras que o passo com autonomia pode fazer, presas à cliente do caso.
+
+    O modelo escolhe o que ler, mas não escolhe de quem: o id da cliente fica
+    no código. E só volta o que pode ser dito à cliente.
+    """
+
+    async def recent_payments(self, limit: int) -> Sequence[PaymentForCustomer]: ...
+
+
 class LanguageModel(Protocol):
     async def draft_reply(self, utterance: str, facts: Sequence[ForCustomer]) -> str:
         """A fala sugerida à cliente para o que o gerente relatou.
 
         Recebe só seções ForCustomer: o que é do gerente não chega ao prompt
         da fala, e o mypy recusa quem tentar passar.
+        """
+        ...
+
+    async def answer_question(self, utterance: str, facts: Sequence[ForCustomer], lookup: CaseLookup) -> str:
+        """A fala sugerida para uma pergunta aberta, com leituras escolhidas pelo modelo.
+
+        Os fatos do caso vão no prompt. O lookup traz o que não está neles, com
+        um limite de chamadas, e também só devolve seções ForCustomer.
         """
         ...
 
@@ -48,4 +66,7 @@ class NoLanguageModel:
         raise LLMUnavailableError("nenhum modelo configurado")
 
     async def draft_reply(self, utterance: str, facts: Sequence[ForCustomer]) -> str:
+        raise LLMUnavailableError("nenhum modelo configurado")
+
+    async def answer_question(self, utterance: str, facts: Sequence[ForCustomer], lookup: CaseLookup) -> str:
         raise LLMUnavailableError("nenhum modelo configurado")

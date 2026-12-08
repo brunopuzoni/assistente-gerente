@@ -5,25 +5,37 @@ recusa ou resposta incompleta vira LLMUnavailableError: o grafo já sabe seguir
 sem o LLM, e o gerente vê um aviso em vez de um erro.
 """
 
+import functools
 import logging
 import time
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Literal, Self
 
 from anthropic import APIError, AsyncAnthropic, OpenTelemetryOptions
-from anthropic.types import Message, ParsedMessage
-from pydantic import BaseModel, ConfigDict, ValidationError
+from anthropic.types import (
+    Message,
+    MessageParam,
+    ParsedMessage,
+    ToolChoiceParam,
+    ToolParam,
+    ToolResultBlockParam,
+    ToolUseBlock,
+)
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from assistant import telemetry
 from assistant.config import Settings
 from assistant.contract import ForCustomer
-from assistant.llm import Intent, LLMUnavailableError
+from assistant.llm import CaseLookup, Intent, LLMUnavailableError
 from assistant.prompts import (
+    ANSWER_PROMPT_VERSION,
+    ANSWER_SYSTEM,
     CLASSIFY_PROMPT_VERSION,
     CLASSIFY_SYSTEM,
     REPLY_PROMPT_VERSION,
     REPLY_SYSTEM,
     classify_message,
+    render_payments,
     reply_message,
 )
 
@@ -41,10 +53,39 @@ type Effort = Literal["low", "medium", "high"]
 # fala pede um pouco mais de cuidado com o tom e com as regras do prompt.
 CLASSIFY_EFFORT: Effort = "low"
 REPLY_EFFORT: Effort = "medium"
+# A pergunta aberta é uma fala também, com a escolha das leituras a mais. O
+# mesmo esforço da fala, até a avaliação dizer outra coisa (ADR 0006).
+ANSWER_EFFORT: Effort = "medium"
 # O raciocínio do modelo conta no max_tokens. Folga para ele, sem deixar uma
 # resposta desandar.
 CLASSIFY_MAX_TOKENS = 2048
 REPLY_MAX_TOKENS = 4096
+ANSWER_MAX_TOKENS = 4096
+# Cada leitura custa uma ida ao banco e mais uma chamada ao modelo, com a
+# cliente esperando. Passado o limite, o modelo responde com o que já leu.
+MAX_TOOL_CALLS = 3
+
+RECENT_PAYMENTS_TOOL: ToolParam = {
+    "name": "list_recent_payments",
+    "description": (
+        "Lista os pagamentos mais recentes da cliente deste atendimento, do mais novo para o mais antigo, "
+        "com valor, destinatário, data e situação de cada um. Use quando a pergunta for sobre um pagamento "
+        "da cliente que não está nos fatos."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10,
+                "description": "Quantos pagamentos trazer, de 1 a 10.",
+            }
+        },
+        "required": ["limit"],
+        "additionalProperties": False,
+    },
+}
 
 
 # Fixado em código: passar a opção faz o SDK ignorar as variáveis
@@ -60,6 +101,14 @@ class _IntentChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     intent: Intent
+
+
+class _RecentPaymentsInput(BaseModel):
+    """A entrada da leitura, conferida no código: o schema da tool só orienta o modelo."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    limit: int = Field(ge=1, le=10)
 
 
 class ClaudeLLM:
@@ -111,13 +160,56 @@ class ClaudeLLM:
             )
 
         response = await self._run("draft_reply", self._reply_model, REPLY_PROMPT_VERSION, call)
-        text = "".join(block.text for block in response.content if block.type == "text").strip()
-        if not text:
-            raise LLMUnavailableError("o modelo não devolveu a fala")
-        return text
+        return _reply_text(response)
+
+    async def answer_question(self, utterance: str, facts: Sequence[ForCustomer], lookup: CaseLookup) -> str:
+        """O loop de tool use do passo com autonomia, escrito à mão (ADR 0005).
+
+        O modelo só vê a tool de leitura de pagamentos, presa à cliente do caso,
+        e o resultado volta só com as seções ForCustomer. Toda falha do modelo
+        vira LLMUnavailableError; um erro do banco sobe como nas outras leituras.
+        """
+        messages: list[MessageParam] = [{"role": "user", "content": reply_message(utterance, facts)}]
+        tool_calls = 0
+        while True:
+            # Sem leituras sobrando, a tool continua declarada, para o histórico
+            # com os tool_use seguir válido, mas o modelo não pode mais chamá-la.
+            choice: ToolChoiceParam = {"type": "auto"} if tool_calls < MAX_TOOL_CALLS else {"type": "none"}
+            call = functools.partial(self._answer_call, list(messages), choice)
+            response = await self._run(
+                "answer_question", self._reply_model, ANSWER_PROMPT_VERSION, call, ok_stops=("end_turn", "tool_use")
+            )
+            uses = [block for block in response.content if block.type == "tool_use"]
+            if response.stop_reason == "end_turn" or not uses:
+                return _reply_text(response)
+            messages.append({"role": "assistant", "content": response.content})
+            results: list[ToolResultBlockParam] = []
+            for use in uses:
+                tool_calls += 1
+                if tool_calls > MAX_TOOL_CALLS:
+                    results.append(_tool_error(use, "Limite de leituras atingido. Responda com o que já tem."))
+                else:
+                    results.append(await _run_tool(use, lookup))
+            messages.append({"role": "user", "content": results})
+
+    async def _answer_call(self, messages: list[MessageParam], choice: ToolChoiceParam) -> Message:
+        return await self._client.messages.create(
+            model=self._reply_model,
+            max_tokens=ANSWER_MAX_TOKENS,
+            system=ANSWER_SYSTEM,
+            tools=[RECENT_PAYMENTS_TOOL],
+            tool_choice=choice,
+            messages=messages,
+            output_config={"effort": ANSWER_EFFORT},
+        )
 
     async def _run[M: Message](
-        self, stage: str, model: str, prompt_version: str, call: Callable[[], Awaitable[M]]
+        self,
+        stage: str,
+        model: str,
+        prompt_version: str,
+        call: Callable[[], Awaitable[M]],
+        ok_stops: tuple[str, ...] = ("end_turn",),
     ) -> M:
         """Chama a API, registra a chamada e traduz toda falha em LLMUnavailableError.
 
@@ -139,7 +231,7 @@ class ClaudeLLM:
             raise LLMUnavailableError("o modelo devolveu uma resposta incompleta") from err
         finally:
             usage = response.usage if response is not None else None
-            if response is not None and response.stop_reason != "end_turn":
+            if response is not None and response.stop_reason not in ok_stops:
                 outcome = f"stop_{response.stop_reason}"
             duration = time.monotonic() - start
             log.info(
@@ -165,6 +257,29 @@ class ClaudeLLM:
             )
         # Recusa, max_tokens ou pausa: o texto, se houver, está incompleto ou
         # não é uma resposta. Melhor o aviso do que meia fala.
-        if response.stop_reason != "end_turn":
+        if response.stop_reason not in ok_stops:
             raise LLMUnavailableError(f"o modelo parou sem concluir ({response.stop_reason})")
         return response
+
+
+def _reply_text(response: Message) -> str:
+    text = "".join(block.text for block in response.content if block.type == "text").strip()
+    if not text:
+        raise LLMUnavailableError("o modelo não devolveu a fala")
+    return text
+
+
+async def _run_tool(use: ToolUseBlock, lookup: CaseLookup) -> ToolResultBlockParam:
+    """Executa a leitura pedida. Uma entrada fora do esperado volta ao modelo como erro."""
+    if use.name != RECENT_PAYMENTS_TOOL["name"]:
+        return _tool_error(use, "Ferramenta desconhecida.")
+    try:
+        args = _RecentPaymentsInput.model_validate(use.input)
+    except ValidationError:
+        return _tool_error(use, "Entrada inválida: limit deve ser um inteiro de 1 a 10.")
+    payments = await lookup.recent_payments(args.limit)
+    return {"type": "tool_result", "tool_use_id": use.id, "content": render_payments(payments)}
+
+
+def _tool_error(use: ToolUseBlock, text: str) -> ToolResultBlockParam:
+    return {"type": "tool_result", "tool_use_id": use.id, "content": text, "is_error": True}

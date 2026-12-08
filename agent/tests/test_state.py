@@ -15,6 +15,7 @@ from assistant.state import (
     state_models,
 )
 from tests.fake_server import CUSTOMER, HANDOFF, HELD_PAYMENT
+from tests.fakes import FakeLookup
 
 
 def full_state() -> CaseState:
@@ -104,3 +105,5 @@ async def test_no_model_makes_every_llm_step_unavailable() -> None:
         await model.classify("Quando o dinheiro cai?")
     with pytest.raises(LLMUnavailableError):
         await model.draft_reply("Quando o dinheiro cai?", [])
+    with pytest.raises(LLMUnavailableError):
+        await model.answer_question("E o PIX de ontem?", [], FakeLookup())
