@@ -24,10 +24,11 @@ SUB ?= G001
 CASE ?= case_01
 PAY ?= pay_01
 
-.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset db-release obs-up obs-down
+.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset db-release obs-up obs-down \
+	up down docker-agent docker-token docker-db-reset docker-db-release docker-clean
 
 help: ## Lista os alvos
-	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-17s %s\n", $$1, $$2}'
 
 mcp-run: ## Sobe o servidor MCP (porta 8080, ou MCP_ADDR; precisa de make dev-keys e make db-reset)
 	cd mcp-server && go run -ldflags "-X main.version=$(VERSION)" ./cmd/mcp-server
@@ -66,7 +67,37 @@ db-release: ## Simula o antifraude liberando a transação PAY=pay_01 (MCP_DB)
 	cd mcp-server && go run ./cmd/devdb release $(PAY)
 
 obs-up: ## Sobe o Grafana com Prometheus e Tempo (http://localhost:3000) e o coletor OTLP na porta 4318
-	docker compose -f observability/compose.yaml up -d
+	@# O mesmo projeto do make up: um coletor só, sem disputa pelas portas.
+	docker compose up -d lgtm
 
 obs-down: ## Derruba o container de observabilidade
-	docker compose -f observability/compose.yaml down
+	docker compose rm --stop --force lgtm
+
+# Tudo em containers (compose.yaml): chaves, banco e atendimentos ficam em
+# volumes, e o token sai do devtools do Compose.
+DOCKER_TOKEN = docker compose run --rm -T devtools devtoken token -key /keys/jwt.key -sub $(SUB)
+AGENT_STATE_FILES = /state/atendimentos.sqlite /state/atendimentos.sqlite-wal /state/atendimentos.sqlite-shm
+
+up: ## Sobe com Docker o servidor MCP (porta 8080, banco semeado na primeira vez) e o Grafana (porta 3000)
+	VERSION=$(VERSION) docker compose up -d --build
+
+down: ## Derruba o Compose, mantendo chaves, banco e atendimentos nos volumes
+	docker compose --profile agent down
+
+docker-agent: ## Abre o atendimento CASE=case_01 no agente do Compose, com um token novo de SUB=G001
+	@token="$$($(DOCKER_TOKEN))" && MCP_TOKEN="$$token" docker compose run --rm --build agent $(CASE)
+
+docker-token: ## Emite o token de um gerente (SUB=G001) com as chaves do Compose
+	@$(DOCKER_TOKEN)
+
+docker-db-reset: ## Recria o banco do Compose com o caso da demo e zera os atendimentos do agente
+	docker compose run --rm --no-deps -T --entrypoint rm agent -f $(AGENT_STATE_FILES)
+	docker compose run --rm -T devtools devdb reset
+	@# O servidor continuaria lendo o arquivo apagado, que segue aberto.
+	docker compose restart mcp-server
+
+docker-db-release: ## Simula o antifraude liberando a transação PAY=pay_01 no banco do Compose
+	docker compose run --rm -T devtools devdb release $(PAY)
+
+docker-clean: ## Derruba o Compose e apaga os volumes: chaves, banco e atendimentos
+	docker compose --profile agent down --volumes

@@ -1,0 +1,68 @@
+# O servidor MCP com o banco semeado, a observabilidade e o agente, só para
+# desenvolvimento e demo. Suba com make up; o README explica o resto.
+name: assistente-gerente
+
+include:
+  - observability/compose.yaml
+
+services:
+  # Gera as chaves e semeia o banco na primeira subida. Nas seguintes não faz
+  # nada: trocar a chave invalidaria os tokens já emitidos, e o banco guarda o
+  # que a demo fez. Também emite tokens (make docker-token).
+  devtools:
+    build:
+      context: mcp-server
+      target: devtools
+    command:
+      - /busybox/sh
+      - -c
+      - |
+        set -e
+        test -f /keys/jwt.pub || devtoken keygen -out /keys
+        test -f /data/assistente.db || devdb reset
+    volumes:
+      - mcp-keys:/keys
+      - mcp-data:/data
+
+  mcp-server:
+    build:
+      context: mcp-server
+      target: server
+      args:
+        VERSION: ${VERSION:-dev}
+    depends_on:
+      devtools:
+        condition: service_completed_successfully
+      lgtm:
+        condition: service_started
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Só leitura: o servidor lê a chave pública, quem escreve é o devtools.
+      - mcp-keys:/keys:ro
+      - mcp-data:/data
+
+  # Interativo: roda com docker compose run, e o perfil o deixa fora do up.
+  agent:
+    build: agent
+    profiles: [agent]
+    depends_on:
+      - mcp-server
+      - lgtm
+    environment:
+      MCP_URL: http://mcp-server:8080/mcp
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      # Os segredos vêm do ambiente de quem roda, nunca da imagem.
+      MCP_TOKEN:
+      ANTHROPIC_API_KEY:
+      CLASSIFIER_MODEL:
+      REPLY_MODEL:
+    volumes:
+      - agent-state:/state
+
+volumes:
+  mcp-keys:
+  mcp-data:
+  agent-state:
