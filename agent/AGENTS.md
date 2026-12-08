@@ -5,7 +5,7 @@ Regras específicas do agente. As regras gerais do projeto estão no [AGENTS.md 
 ## Dependências
 
 - **uv** para tudo: `uv add`, `uv run`, `uv.lock` versionado. Python 3.15.
-- Dependências diretas hoje: o SDK oficial de MCP (`mcp`), o `httpx2` que ele usa por baixo, para pôr o token nas requisições, o `pydantic`, para validar as respostas contra o contrato, o `langgraph` com o `langgraph-checkpoint-sqlite` e o `aiosqlite`, para o grafo e o checkpoint em arquivo, e o SDK oficial da Anthropic (`anthropic`), para as etapas de LLM. Nada de LangChain no código: o `langchain-core` e o `langsmith` vêm só como dependências transitivas do `langgraph`, e o único import do `langchain_core` é o tipo `RunnableConfig`, que a API do LangGraph usa ([ADR 0005](../docs/adr/0005-agente-com-langgraph-sem-langchain.md)).
+- Dependências diretas hoje: o SDK oficial de MCP (`mcp`), o `httpx2` que ele usa por baixo, para pôr o token nas requisições, o `pydantic`, para validar as respostas contra o contrato, o `langgraph` com o `langgraph-checkpoint-sqlite` e o `aiosqlite`, para o grafo e o checkpoint em arquivo, e o SDK oficial da Anthropic (`anthropic`), para as etapas de LLM, e o SDK do OpenTelemetry com o exportador OTLP por HTTP (`opentelemetry-sdk` e `opentelemetry-exporter-otlp-proto-http`), para a telemetria ([ADR 0010](../docs/adr/0010-telemetria-com-opentelemetry.md)). Nada de LangChain no código: o `langchain-core` e o `langsmith` vêm só como dependências transitivas do `langgraph`, e o único import do `langchain_core` é o tipo `RunnableConfig`, que a API do LangGraph usa ([ADR 0005](../docs/adr/0005-agente-com-langgraph-sem-langchain.md)).
 - Uma dependência nova precisa de motivo, registrado no PR ou num ADR.
 
 ## Código
