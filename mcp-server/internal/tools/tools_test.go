@@ -8,11 +8,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/google/jsonschema-go/jsonschema"
 	mcpauth "github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -284,4 +286,44 @@ func TestReadToolsAreAnnotatedReadOnly(t *testing.T) {
 	for name := range want {
 		t.Errorf("tool %s não registrada", name)
 	}
+}
+
+// Nenhum campo de saída é null: uma lista é sempre lista, e um campo opcional,
+// como o prazo da análise, some em vez de vir null.
+func TestNoOutputFieldIsNullable(t *testing.T) {
+	e := newEnv(t)
+	res, err := e.sessions[store.SeedManagerID].ListTools(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var got []string
+	for _, tool := range res.Tools {
+		raw, err := json.Marshal(tool.OutputSchema)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var s jsonschema.Schema
+		if err := json.Unmarshal(raw, &s); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, nullablePaths(tool.Name, &s)...)
+	}
+	if len(got) > 0 {
+		t.Errorf("campos anuláveis: %v", got)
+	}
+}
+
+func nullablePaths(path string, s *jsonschema.Schema) []string {
+	if s == nil {
+		return nil
+	}
+	var out []string
+	if slices.Contains(s.Types, "null") {
+		out = append(out, path)
+	}
+	for name, p := range s.Properties {
+		out = append(out, nullablePaths(path+"."+name, p)...)
+	}
+	return append(out, nullablePaths(path+"[]", s.Items)...)
 }

@@ -6,12 +6,12 @@ gerentes do seed no ambiente (make agent-e2e, ou o job da CI).
 """
 
 import os
+from uuid import uuid4
 
 import pytest
 from pydantic import SecretStr
 
 from assistant.bank import PROTOCOL_VERSION, AuthError, BankClient, NotFoundError, ToolError
-from assistant.cli import load_case
 from assistant.config import Settings
 
 pytestmark = [
@@ -27,7 +27,9 @@ def settings(token_env: str) -> Settings:
 async def test_manager_reads_the_seed_case() -> None:
     async with BankClient.connect(settings("E2E_TOKEN_G001")) as bank:
         assert bank.protocol_version == PROTOCOL_VERSION
-        handoff, customer, payment = await load_case(bank, "case_01")
+        handoff = await bank.get_handoff("case_01")
+        customer = await bank.get_customer(handoff.for_manager.customer_id)
+        payment = await bank.get_payment(handoff.for_manager.payment_id)
         recent = await bank.list_recent_payments(customer.id)
 
     assert handoff.for_manager.status == "open"
@@ -67,3 +69,15 @@ async def test_rejected_token_is_an_auth_error() -> None:
     with pytest.raises(AuthError):
         async with BankClient.connect(bad) as bank:
             await bank.get_handoff("case_01")
+
+
+async def test_cancel_refusal_and_replay_follow_the_contract() -> None:
+    # pay_02 é da cliente, mas não é o pagamento do case_01: a recusa passa
+    # pelo modelo do agente sem mudar o estado que os outros testes leem.
+    key = uuid4()
+    async with BankClient.connect(settings("E2E_TOKEN_G001")) as bank:
+        first = await bank.cancel_held_payment("case_01", "pay_02", key)
+        again = await bank.cancel_held_payment("case_01", "pay_02", key)
+
+    assert (first.outcome, first.current_status, first.replayed) == ("not_in_case", "released", False)
+    assert (again.outcome, again.replayed) == ("not_in_case", True)

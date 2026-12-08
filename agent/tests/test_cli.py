@@ -1,25 +1,192 @@
+from collections.abc import Callable, Iterable
+from typing import Any
+
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.types import Command
+from mcp import Client
 
 from assistant.bank import BankClient
-from assistant.cli import format_brl, format_facts, load_case, main
+from assistant.cli import STALLED_NOTICE, Session, format_facts, main
+from assistant.graph import CaseGraph, build_graph, round_input, thread_config
+from assistant.nodes import REJECTED_NOTICE, Deps
+from assistant.state import checkpoint_serializer
+from tests.fake_server import FakeData, build_server
+from tests.fakes import FakeClassifier, FakeLanguageModel, LostResponseBank
+
+CASE = "case_01"
 
 
-@pytest.mark.parametrize(
-    ("cents", "text"),
-    [(0, "R$ 0,00"), (5, "R$ 0,05"), (350000, "R$ 3.500,00"), (123456789, "R$ 1.234.567,89")],
-)
-def test_format_brl(cents: int, text: str) -> None:
-    assert format_brl(cents) == text
+class Terminal:
+    """O gerente de mentira: responde na ordem do roteiro e guarda o que foi mostrado."""
+
+    def __init__(self, answers: Iterable[str | Callable[[], str]]) -> None:
+        self.answers = list(answers)
+        self.prompts: list[str] = []
+        self.lines: list[str] = []
+
+    async def ask(self, prompt: str) -> str | None:
+        self.prompts.append(prompt)
+        # Roteiro acabou: é o Ctrl-D.
+        if not self.answers:
+            return None
+        # Uma função no roteiro muda o banco antes de responder, como algo
+        # que acontece enquanto o gerente está na conversa.
+        answer = self.answers.pop(0)
+        return answer() if callable(answer) else answer
+
+    def show(self, text: str) -> None:
+        self.lines.append(text)
+
+    @property
+    def output(self) -> str:
+        return "\n".join(self.lines)
+
+
+@pytest.fixture
+def graph() -> CaseGraph:
+    return build_graph(InMemorySaver(serde=checkpoint_serializer()))
+
+
+async def talk(graph: CaseGraph, deps: Deps, *answers: str | Callable[[], str]) -> Terminal:
+    terminal = Terminal(answers)
+    await Session(graph, deps, CASE, terminal.ask, terminal.show).run()
+    return terminal
 
 
 @pytest.mark.anyio
 async def test_manager_facts_stay_out_of_the_customer_block(bank: BankClient) -> None:
-    facts = format_facts(*await load_case(bank, "case_01"))
-    customer_block, manager_block = facts.split("Só para o gerente:")
+    handoff = await bank.get_handoff(CASE)
+    customer = await bank.get_customer(handoff.for_manager.customer_id)
+    payment = await bank.get_payment(handoff.for_manager.payment_id)
+
+    customer_block, manager_block = format_facts(handoff, customer, payment).split("Só para o gerente:")
 
     assert "Em análise" in customer_block
     assert "Alertas registrados na conta de destino" not in customer_block
     assert "Alertas registrados na conta de destino" in manager_block
+
+
+@pytest.mark.anyio
+async def test_opening_shows_the_facts_and_a_question_gets_a_reply(graph: CaseGraph, deps: Deps) -> None:
+    terminal = await talk(graph, deps, "Quando o dinheiro cai?", "/sair")
+
+    assert "Pode ser dito à cliente:" in terminal.output
+    assert "Fala sugerida (assistente):" in terminal.output
+
+
+@pytest.mark.anyio
+async def test_facts_reread_the_payment_released_during_the_session(
+    graph: CaseGraph, deps: Deps, data: FakeData
+) -> None:
+    def release() -> str:
+        payment = data.payments["pay_01"]
+        payment["for_manager"] = {"status": "released"}
+        payment["for_customer"]["status_label"] = "Liberada"
+        payment["for_customer"].pop("review_deadline", None)
+        return "/fatos"
+
+    terminal = await talk(graph, deps, release, "/sair")
+
+    *_, facts = terminal.lines
+    assert "Situação: Liberada" in facts
+    assert "Estado da transação: released" in facts
+
+
+@pytest.mark.anyio
+async def test_cancel_runs_once_after_the_manager_says_yes(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
+    terminal = await talk(graph, deps, "Ela quer cancelar", "sim")
+
+    assert "Proposta: cancelar o PIX" in terminal.output
+    assert "Transação cancelada." in terminal.output
+    assert len(data.effects("cancel_held_payment")) == 1
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("reply", ["não", "", "yes", "simmm"])
+async def test_anything_but_yes_discards_the_cancel(graph: CaseGraph, deps: Deps, data: FakeData, reply: str) -> None:
+    terminal = await talk(graph, deps, "Ela quer cancelar", reply)
+
+    assert REJECTED_NOTICE in terminal.output
+    assert data.effects("cancel_held_payment") == []
+
+
+@pytest.mark.anyio
+async def test_close_records_the_case_and_ends_the_session(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
+    terminal = await talk(graph, deps, "/encerrar", "1", "Cliente vai aguardar a análise.", "sim", "não deve ser lido")
+
+    assert "desfecho pagamento mantido" in terminal.output
+    assert "Atendimento encerrado." in terminal.output
+    assert data.effects("record_case")[0]["outcome"] == "payment_kept"
+    assert data.cases[CASE]["for_manager"]["status"] == "closed"
+    assert "\n> " not in terminal.prompts[4:]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("resolution", "notes"), [("9", "Notas."), ("1", "   ")])
+async def test_bad_close_input_records_nothing(
+    graph: CaseGraph, deps: Deps, data: FakeData, resolution: str, notes: str
+) -> None:
+    terminal = await talk(graph, deps, "/encerrar", resolution, notes, "/sair")
+
+    assert "Nada foi registrado." in terminal.output
+    assert data.effects("record_case") == []
+
+
+@pytest.mark.anyio
+async def test_a_closed_case_opens_read_only(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
+    data.cases[CASE]["for_manager"]["status"] = "closed"
+
+    terminal = await talk(graph, deps, "Ela quer cancelar", "sim")
+
+    assert "já está encerrado" in terminal.output
+    assert terminal.prompts == []
+
+
+@pytest.mark.anyio
+async def test_reopening_asks_the_pending_approval_first(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
+    config = thread_config(CASE)
+    await graph.ainvoke(round_input(CASE), config, context=deps)
+    await graph.ainvoke(round_input(CASE, "Ela quer cancelar"), config, context=deps)
+
+    terminal = await talk(graph, deps, "sim", "/sair")
+
+    assert terminal.lines[0] == "Este atendimento tem uma ação esperando a sua aprovação."
+    assert "Transação cancelada." in terminal.output
+    assert len(data.effects("cancel_held_payment")) == 1
+
+
+@pytest.mark.anyio
+async def test_a_dropped_action_blocks_new_rounds_until_retried(graph: CaseGraph, data: FakeData) -> None:
+    async with Client(build_server(data), cache=None) as client:
+        deps = Deps(
+            bank=LostResponseBank(client),
+            classifier=FakeClassifier({"Ela quer cancelar": "cancel_request"}),
+            model=FakeLanguageModel(),
+        )
+        terminal = await talk(graph, deps, "Ela quer cancelar", "sim", "Quando o dinheiro cai?", "/retomar", "/sair")
+
+    assert "erro: conexão caiu" in terminal.output
+    assert terminal.lines.count(STALLED_NOTICE) == 2
+    assert "Transação cancelada. (Resultado de uma tentativa anterior" in terminal.output
+    keys = {c["idempotency_key"] for c in data.effects("cancel_held_payment")}
+    assert len(keys) == 1
+
+
+@pytest.mark.anyio
+async def test_resume_is_always_a_bool(graph: CaseGraph, deps: Deps, monkeypatch: pytest.MonkeyPatch) -> None:
+    resumes: list[object] = []
+    original = graph.ainvoke
+
+    async def spy(graph_input: Any, *args: Any, **kwargs: Any) -> Any:
+        if isinstance(graph_input, Command):
+            resumes.append(graph_input.resume)
+        return await original(graph_input, *args, **kwargs)
+
+    monkeypatch.setattr(graph, "ainvoke", spy)
+    await talk(graph, deps, "Ela quer cancelar")
+
+    assert resumes == [False]
 
 
 def test_missing_token_exits_with_a_message(
@@ -29,3 +196,13 @@ def test_missing_token_exits_with_a_message(
 
     assert main(["case_01"]) == 1
     assert "MCP_TOKEN" in capsys.readouterr().err
+
+
+def test_langsmith_tracing_on_refuses_to_start(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("MCP_TOKEN", "tok")
+    monkeypatch.setenv("LANGSMITH_TRACING", "true")
+
+    assert main(["case_01"]) == 1
+    assert "LANGSMITH_TRACING" in capsys.readouterr().err

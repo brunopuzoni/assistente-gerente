@@ -9,7 +9,7 @@ O agente ([ADR 0005](0005-agente-com-langgraph-sem-langchain.md)) usa um LLM em 
 
 | Etapa | O que faz | O que pesa |
 |---|---|---|
-| Classificar a fala do gerente | Escolhe a intenção num conjunto fechado (`pergunta_sobre_terceiro`, `pergunta_sobre_prazo`, `pergunta_sobre_conta`, `pedido_cancelamento`, `outra`) | Acerto e latência. A saída alimenta uma decisão do código |
+| Classificar a fala do gerente | Escolhe a intenção num conjunto fechado (`third_party_question`, `deadline_question`, `account_question`, `cancel_request`, `other`: pergunta sobre o terceiro, sobre o prazo, sobre a conta, pedido de cancelamento, outra) | Acerto e latência. A saída alimenta uma decisão do código |
 | Resumir o handoff e montar o briefing | Resume a conversa do app, incluindo o que o app já informou à cliente | Fidelidade ao que foi dito |
 | Redigir a fala sugerida | Escreve para a cliente, só com dados `cliente`, no tom do banco | Qualidade do texto em português e tom |
 | Passo com autonomia limitada | Escolhe entre as tools de leitura para responder a uma pergunta aberta do gerente | Uso correto de tools, dentro de um limite de chamadas |
@@ -29,7 +29,7 @@ Para a classificação, avaliamos também os modelos de decisão (Jev, da TypeSa
 
 **Duas interfaces no agente**, cada uma com uma implementação fake para os testes:
 
-- `IntentClassifier`: recebe a fala do gerente e devolve uma intenção do conjunto fechado. Uma resposta fora do conjunto vira `outra`, e o código trata `outra` pedindo ao gerente que reformule.
+- `IntentClassifier`: recebe a fala do gerente e devolve uma intenção do conjunto fechado. Uma resposta fora do conjunto vira `other`, e o código trata `other` pedindo ao gerente que reformule.
 - `LanguageModel`: geração de texto e o loop de tool use do passo com autonomia limitada.
 
 **Modelo por etapa, em configuração.** O ponto de partida é:

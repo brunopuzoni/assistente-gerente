@@ -5,7 +5,7 @@ Regras específicas do agente. As regras gerais do projeto estão no [AGENTS.md 
 ## Dependências
 
 - **uv** para tudo: `uv add`, `uv run`, `uv.lock` versionado. Python 3.15.
-- Dependências diretas hoje: o SDK oficial de MCP (`mcp`), o `httpx2` que ele usa por baixo, para pôr o token nas requisições, e o `pydantic`, para validar as respostas contra o contrato. Nada de LangChain ([ADR 0005](../docs/adr/0005-agente-com-langgraph-sem-langchain.md)).
+- Dependências diretas hoje: o SDK oficial de MCP (`mcp`), o `httpx2` que ele usa por baixo, para pôr o token nas requisições, o `pydantic`, para validar as respostas contra o contrato, e o `langgraph` com o `langgraph-checkpoint-sqlite` e o `aiosqlite`, para o grafo e o checkpoint em arquivo. Nada de LangChain no código: o `langchain-core` e o `langsmith` vêm só como dependências transitivas do `langgraph`, e o único import do `langchain_core` é o tipo `RunnableConfig`, que a API do LangGraph usa ([ADR 0005](../docs/adr/0005-agente-com-langgraph-sem-langchain.md)).
 - Uma dependência nova precisa de motivo, registrado no PR ou num ADR.
 
 ## Código

@@ -1,10 +1,16 @@
 """Servidor MCP fake, no mesmo processo, que responde como o servidor Go.
 
 Os dados seguem os exemplos do contrato. Cada teste recebe uma cópia e pode
-alterá-la para simular uma resposta fora do contrato.
+alterá-la para simular uma resposta fora do contrato ou uma mudança de estado,
+como o antifraude liberando a transação.
+
+As tools com efeito seguem a ordem das pré-condições e a idempotência do
+contrato, sem a auditoria nem a transação do banco: o que o agente precisa
+conferir é o resultado que recebe.
 """
 
 import copy
+from collections.abc import Callable
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -64,6 +70,15 @@ class FakeData:
         self.customers = {"cus_01": copy.deepcopy(CUSTOMER)}
         self.payments = {"pay_01": copy.deepcopy(HELD_PAYMENT), "pay_02": copy.deepcopy(RELEASED_PAYMENT)}
         self.calls: list[tuple[str, dict[str, Any]]] = []
+        self.limit_cents = 1_000_000
+        # Tools que respondem com erro interno, para testar a tradução do erro.
+        self.broken: set[str] = set()
+        # Chave de idempotência -> (entrada, resultado da primeira execução).
+        self.keys: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
+
+    def effects(self, tool: str) -> list[dict[str, Any]]:
+        """As chamadas a uma tool com efeito, na ordem em que chegaram."""
+        return [args for name, args in self.calls if name == tool]
 
 
 def build_server(data: FakeData) -> MCPServer:
@@ -82,6 +97,8 @@ def build_server(data: FakeData) -> MCPServer:
     @server.tool()
     def get_payment(payment_id: str) -> CallToolResult:
         data.calls.append(("get_payment", {"payment_id": payment_id}))
+        if "get_payment" in data.broken:
+            return _error("falha interna ao consultar os dados; tente de novo")
         return _found(data.payments.get(payment_id))
 
     @server.tool()
@@ -93,10 +110,61 @@ def build_server(data: FakeData) -> MCPServer:
         return CallToolResult(content=[], structured_content={"customer_id": customer_id, "payments": payments})
 
     @server.tool()
-    def broken() -> CallToolResult:
-        return _error("falha interna ao consultar os dados; tente de novo")
+    def cancel_held_payment(case_id: str, payment_id: str, idempotency_key: str) -> CallToolResult:
+        args = {"case_id": case_id, "payment_id": payment_id, "idempotency_key": idempotency_key}
+        data.calls.append(("cancel_held_payment", args))
+        case, payment = data.cases.get(case_id), data.payments.get(payment_id)
+        if case is None or payment is None:
+            return _error("não encontrado")
+
+        def apply() -> dict[str, Any]:
+            status = payment["for_manager"]["status"]
+            if case["for_manager"]["status"] == "closed":
+                return {"outcome": "case_closed", "current_status": status}
+            if case["for_manager"]["payment_id"] != payment_id:
+                return {"outcome": "not_in_case", "current_status": status}
+            if payment["for_customer"]["amount_cents"] > data.limit_cents:
+                return {"outcome": "over_limit", "current_status": status}
+            if status != "held":
+                return {"outcome": "not_held", "current_status": status}
+            payment["for_manager"] = {"status": "cancelled"}
+            payment["for_customer"]["status_label"] = "Cancelada"
+            payment["for_customer"].pop("review_deadline", None)
+            return {"outcome": "cancelled", "current_status": "cancelled"}
+
+        return _effect(data, "cancel_held_payment", args, apply)
+
+    @server.tool()
+    def record_case(case_id: str, outcome: str, notes: str, idempotency_key: str) -> CallToolResult:
+        args = {"case_id": case_id, "outcome": outcome, "notes": notes, "idempotency_key": idempotency_key}
+        data.calls.append(("record_case", args))
+        case = data.cases.get(case_id)
+        if case is None:
+            return _error("não encontrado")
+
+        def apply() -> dict[str, Any]:
+            if case["for_manager"]["status"] == "closed":
+                return {"outcome": "case_closed"}
+            case["for_manager"]["status"] = "closed"
+            return {"outcome": "recorded"}
+
+        return _effect(data, "record_case", args, apply)
 
     return server
+
+
+def _effect(data: FakeData, tool: str, args: dict[str, Any], apply: Callable[[], dict[str, Any]]) -> CallToolResult:
+    """A chave é buscada antes das pré-condições, como no servidor Go."""
+    key = args["idempotency_key"]
+    entry = {"tool": tool, **args}
+    if key in data.keys:
+        first_entry, first_result = data.keys[key]
+        if first_entry != entry:
+            return _error("chave de idempotência já usada com outra entrada")
+        return CallToolResult(content=[], structured_content={**first_result, "replayed": True})
+    result = apply()
+    data.keys[key] = (entry, result)
+    return CallToolResult(content=[], structured_content={**result, "replayed": False})
 
 
 def _found(record: dict[str, Any] | None) -> CallToolResult:

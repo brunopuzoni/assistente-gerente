@@ -1,0 +1,69 @@
+# Fluxo do agente
+
+O atendimento é um grafo do LangGraph ([ADR 0005](adr/0005-agente-com-langgraph-sem-langchain.md)). O diagrama abaixo é gerado do grafo compilado, e um teste do agente (`tests/test_diagram.py`) falha se ele ficar diferente do código.
+
+```mermaid
+graph TD;
+	__start__ --> start_round;
+	approve -.-> __end__;
+	approve -.-> act;
+	classify -.-> __end__;
+	classify -.-> ask_rephrase;
+	classify -.-> draft_reply;
+	classify -.-> propose_cancel;
+	classify -.-> third_party_reply;
+	draft_reply --> check_reply;
+	load_case -.-> __end__;
+	load_case -.-> classify;
+	load_case -.-> propose_record;
+	propose_cancel -.-> __end__;
+	propose_cancel -.-> approve;
+	propose_record --> approve;
+	start_round --> load_case;
+	act --> __end__;
+	ask_rephrase --> __end__;
+	check_reply --> __end__;
+	third_party_reply --> __end__;
+```
+
+Setas contínuas são fixas. Setas tracejadas são condicionais: o roteador escolhe uma delas pelo estado.
+
+## Rodadas
+
+Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkpointer guarda o estado entre as rodadas, com o id do caso como `thread_id`. Há três tipos de rodada:
+
+- **Abertura**, sem fala: carrega o caso e termina. O gerente lê os fatos. O `/fatos` do CLI roda essa mesma rodada para reler a transação.
+- **Fala do gerente**: o que a cliente perguntou ou pediu, numa frase. Vai para `classify`.
+- **Encerramento**: o desfecho e as notas. Vai direto para `propose_record`, sem LLM.
+
+## Nós
+
+| Nó | O que faz | LLM | Efeito no banco |
+|---|---|---|---|
+| `start_round` | Zera a saída da rodada anterior, para uma fala velha não reaparecer | não | não |
+| `load_case` | Carrega o caso e a cliente uma vez, e relê a transação em toda rodada | não | não (só leitura) |
+| `classify` | Classifica a intenção da fala | sim | não |
+| `draft_reply` | Pede a fala sugerida, só com as seções `for_customer` | sim | não |
+| `check_reply` | Barra a fala que cite um termo da suspeita ou um dado do gerente, e põe no lugar uma fala segura montada em código | não | não |
+| `third_party_reply` | Resposta fixa sobre o terceiro, sem citar o destino | não | não |
+| `ask_rephrase` | Pede ao gerente para reformular | não | não |
+| `propose_cancel` | Se a transação ainda está retida, propõe o cancelamento e dá a orientação de segurança | não | não |
+| `propose_record` | Propõe o registro do desfecho | não | não |
+| `approve` | Pausa o grafo (`interrupt`) até o gerente aprovar ou descartar | não | não |
+| `act` | Executa a ação aprovada, com a chave de idempotência da proposta | não | sim |
+
+## Garantias
+
+- **Nenhum efeito sem aprovação.** Só um `True` explícito na retomada aprova. O `act` confere a aprovação de novo, e o servidor ainda valida as pré-condições na escrita.
+- **Uma ação, um efeito.** A chave de idempotência nasce com a proposta, antes da pausa. Retomar depois de uma queda repete a mesma chave, e o servidor não executa duas vezes.
+- **Aprovação velha não executa.** Uma rodada nova zera a proposta pendente. O CLI pergunta a aprovação pendente antes de qualquer fala, e bloqueia rodadas novas enquanto uma ação aprovada não tiver resposta do banco.
+- **O LLM só vê o que pode ser dito à cliente**, e a fala dele passa pelo verificador antes de chegar ao gerente.
+- **Sem LLM, o atendimento segue.** Cada etapa de LLM tem um aviso fixo para quando o modelo não responde.
+
+## Atualizar o diagrama
+
+```bash
+cd agent && uv run python -m assistant.graph
+```
+
+O comando imprime o Mermaid do grafo atual, que substitui o bloco acima.
