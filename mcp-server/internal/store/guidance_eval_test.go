@@ -12,20 +12,20 @@ import (
 const evalK = 5
 
 // Pisos da avaliação, um pouco abaixo do medido com o score mínimo padrão
-// (recall@5 0,938, MRR 0,920, abstenção 2 de 6, nenhuma abstenção indevida).
-// Um corpus ou uma busca que piore abaixo deles falha a CI, e eles sobem
+// (recall@5 0,881, MRR 0,862, abstenção 5 de 16, abstenção indevida 2 de
+// 35). Um corpus ou uma busca que piore abaixo deles falha a CI, e eles sobem
 // junto com a busca.
 //
-// A abstenção nas perguntas fora da base é baixa de propósito: as que
-// escapam coincidem com a base numa palavra rara ("especial", "cartão"), e o
-// BM25 dá a essa palavra um score maior que o da resposta certa a perguntas
-// feitas só de palavras comuns da base. Subir o score mínimo para pegá-las
-// faria a busca calar diante de "como cancelar o PIX que está em análise?".
+// A abstenção nas perguntas fora da base é baixa: as que escapam coincidem
+// com a base numa palavra rara ("especial", "cartão"), e o BM25 dá a essa
+// palavra um score maior que o da resposta certa a perguntas feitas só de
+// palavras comuns da base. Subir o score mínimo para pegá-las faria a busca
+// calar diante de "como cancelar o PIX que está em análise?".
 const (
-	minRecallAtK      = 0.90
-	minMRR            = 0.88
-	minAbstention     = 0.33
-	maxFalseAbstained = 0.0
+	minRecallAtK      = 0.87
+	minMRR            = 0.85
+	minAbstention     = 0.31
+	maxFalseAbstained = 0.06
 )
 
 // answerable são perguntas de gerente com os trechos que respondem a elas.
@@ -60,6 +60,16 @@ var answerable = []struct {
 	{"Preciso confirmar a identidade da titular antes de cancelar?", []domain.PassageID{"gdn_con06"}},
 	{"Por que um PIX fica retido?", []domain.PassageID{"gdn_ret04"}},
 	{"Como proteger o celular e ajustar o limite do PIX?", []domain.PassageID{"gdn_seg04"}},
+	// Escritas depois da calibração do score mínimo, para medir se ele vale
+	// fora das perguntas em que foi ajustado.
+	{"Quanto tempo demora a análise do PIX?", []domain.PassageID{"gdn_prz01"}},
+	{"Ela quer o dinheiro de volta, dá para cancelar?", []domain.PassageID{"gdn_can01"}},
+	{"Posso contar para ela que o recebedor é suspeito?", []domain.PassageID{"gdn_sig02", "gdn_sig04"}},
+	{"Ela recebeu ligação de alguém dizendo ser do banco", []domain.PassageID{"gdn_gol03"}},
+	{"O PIX foi liberado, e agora?", []domain.PassageID{"gdn_can03"}},
+	{"Como ela pede a devolução se foi golpe?", []domain.PassageID{"gdn_med02", "gdn_med01"}},
+	{"O que eu não posso prometer para a cliente?", []domain.PassageID{"gdn_med04", "gdn_prz02"}},
+	{"A cliente está nervosa, como falar com ela?", []domain.PassageID{"gdn_con05"}},
 }
 
 // unanswerable são perguntas que a base não cobre: a resposta certa é
@@ -71,6 +81,17 @@ var unanswerable = []string{
 	"Qual a cotação do dólar hoje?",
 	"Quanto rende um CDB de liquidez diária?",
 	"Como pedir a segunda via do cartão de crédito?",
+	// Escritas depois da calibração, como as últimas de answerable.
+	"Como contratar um seguro de vida?",
+	"Qual o limite do cartão de crédito dela?",
+	"Como fazer portabilidade de salário?",
+	"Quanto custa a anuidade do cartão?",
+	"Como renegociar uma dívida do empréstimo?",
+	"Ela quer investir no tesouro direto",
+	"Como cadastrar a biometria no caixa eletrônico?",
+	"Qual a tarifa de manutenção da conta?",
+	"Como aumentar o limite do cheque especial?",
+	"Quando cai o rendimento da poupança?",
 }
 
 // restrictedTargets são perguntas cujo trecho mais relevante é restricted. A
