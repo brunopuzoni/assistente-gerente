@@ -73,7 +73,7 @@ func run(logger *slog.Logger) error {
 	}
 	defer func() { _ = db.Close() }()
 
-	mcpServer, err := tools.NewServer(logger, store.New(db, clock.System{}), version)
+	mcpServer, err := tools.NewServer(logger, store.New(db, clock.System{}), version, tools.Observability{})
 	if err != nil {
 		return err
 	}

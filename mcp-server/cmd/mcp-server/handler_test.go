@@ -35,7 +35,7 @@ func testServer(t *testing.T) (*httptest.Server, ed25519.PrivateKey) {
 	}
 	logger := slog.New(slog.DiscardHandler)
 	// O handshake e a listagem de tools não leem dados, então o store fica vazio.
-	server, err := tools.NewServer(logger, nil, "test")
+	server, err := tools.NewServer(logger, nil, "test", tools.Observability{})
 	if err != nil {
 		t.Fatal(err)
 	}

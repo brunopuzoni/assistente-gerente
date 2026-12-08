@@ -34,6 +34,13 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, Observability{})
+}
+
+// newEnvWith monta o ambiente com a telemetria dada, para os testes que
+// conferem spans e métricas.
+func newEnvWith(t *testing.T, obs Observability) *env {
+	t.Helper()
 	db, err := store.Open(t.Context(), store.Memory)
 	if err != nil {
 		t.Fatal(err)
@@ -57,7 +64,7 @@ func newEnv(t *testing.T) *env {
 	}
 
 	logger := slog.New(slog.DiscardHandler)
-	server, err := NewServer(logger, store.New(db, clock.Fixed{T: seedNow}), "test")
+	server, err := NewServer(logger, store.New(db, clock.Fixed{T: seedNow}), "test", obs)
 	if err != nil {
 		t.Fatal(err)
 	}

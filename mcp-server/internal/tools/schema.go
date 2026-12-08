@@ -60,9 +60,16 @@ func enumSchema[T ~string](values ...T) *jsonschema.Schema {
 	return &jsonschema.Schema{Type: "string", Enum: enum}
 }
 
+// catalog é o servidor com os nomes das tools registradas, que a telemetria
+// usa para não abrir uma série por nome inventado.
+type catalog struct {
+	server *mcp.Server
+	names  map[string]bool
+}
+
 // addTool registra a tool com os schemas de entrada e de saída já com as
 // restrições de typeSchemas.
-func addTool[In, Out any](s *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) error {
+func addTool[In, Out any](c *catalog, t *mcp.Tool, h mcp.ToolHandlerFor[In, Out]) error {
 	opts := &jsonschema.ForOptions{TypeSchemas: typeSchemas}
 	in, err := jsonschema.For[In](opts)
 	if err != nil {
@@ -75,7 +82,8 @@ func addTool[In, Out any](s *mcp.Server, t *mcp.Tool, h mcp.ToolHandlerFor[In, O
 	neverNull(out)
 	t.InputSchema = in
 	t.OutputSchema = out
-	mcp.AddTool(s, t, h)
+	mcp.AddTool(c.server, t, h)
+	c.names[t.Name] = true
 	return nil
 }
 
