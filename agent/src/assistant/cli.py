@@ -17,6 +17,7 @@ from langgraph.types import Command
 from pydantic import ValidationError
 
 from assistant.bank import BankClient, BankError
+from assistant.claude import ClaudeLLM
 from assistant.config import ConfigError, Settings
 from assistant.contract import CancelResult, CaseID, CaseResolution, Customer, Handoff, Payment, RecordResult
 from assistant.formatting import format_brl, format_dt
@@ -257,8 +258,9 @@ async def read_line(prompt: str) -> str | None:
 async def serve(case_id: CaseID, settings: Settings, ask: Ask = read_line, show: Show = print) -> None:
     settings.state_db.parent.mkdir(parents=True, exist_ok=True)
     async with BankClient.connect(settings) as bank, sqlite_checkpointer(settings.state_db) as checkpointer:
-        # Sem modelo por enquanto: as etapas de LLM avisam que estão indisponíveis.
-        llm = NoLanguageModel()
+        # Sem chave, as etapas de LLM avisam que estão indisponíveis e o
+        # atendimento segue com os fatos (ADR 0006).
+        llm = ClaudeLLM.from_settings(settings) or NoLanguageModel()
         deps = Deps(bank=bank, classifier=llm, model=llm)
         await Session(build_graph(checkpointer), deps, case_id, ask, show).run()
 
