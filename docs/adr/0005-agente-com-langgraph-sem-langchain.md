@@ -31,6 +31,9 @@ O case exige fluxos determinísticos, então o roteamento e os bloqueios precisa
 - **LLM:** SDK oficial do provedor, atrás de uma interface nossa, com uma implementação fake para os testes. Nenhum chat model do LangChain.
 - **MCP:** SDK oficial de MCP para Python. Nenhum adaptador de tools do LangChain.
 - **Passo com autonomia limitada:** um loop de tool use nosso, dentro de um nó, só com as tools de leitura e com limite de chamadas. As tools com efeito nunca ficam disponíveis ao LLM.
+  - As tools que o modelo vê são do agente, presas ao caso, e não as do MCP cruas: o modelo escolhe o que ler, mas não de quem. Hoje é uma, a leitura dos pagamentos recentes da cliente. Os fatos do caso já vão no prompt, e expô-los como tools só somaria idas e voltas.
+  - O resultado volta ao modelo só com as seções `for_customer`. O agente guarda os pagamentos inteiros para o verificador conferir a fala contra as seções do gerente de tudo o que foi lido.
+  - No máximo três leituras por pergunta. Passado o limite, a última chamada sai com `tool_choice` `none`, e o modelo responde com o que já leu.
 
 **Regra para efeitos colaterais.** Ao retomar depois de um `interrupt()`, o LangGraph executa de novo, desde o começo, o nó que pediu a pausa. Por isso:
 - nenhum efeito colateral acontece antes de um `interrupt()` no mesmo nó;
