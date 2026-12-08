@@ -29,7 +29,7 @@ Para a classificação, avaliamos também os modelos de decisão (Jev, da TypeSa
 
 **Duas interfaces no agente**, cada uma com uma implementação fake para os testes:
 
-- `IntentClassifier`: recebe a fala do gerente e devolve uma intenção do conjunto fechado. Uma resposta fora do conjunto vira `other`, e o código trata `other` pedindo ao gerente que reformule. `open_question` vai para o passo com autonomia.
+- `IntentClassifier`: recebe a fala do gerente e o PIX do atendimento como a cliente o vê (a seção `for_customer`), e devolve uma intenção do conjunto fechado. Sem o PIX, uma pergunta sobre outro pagamento da cliente parecia ser sobre ele. Uma resposta fora do conjunto vira `other`, e o código trata `other` pedindo ao gerente que reformule. `open_question` vai para o passo com autonomia.
 - `LanguageModel`: geração de texto e o loop de tool use do passo com autonomia limitada.
 
 **Modelo por etapa, em configuração, com o Claude Haiku 5.5 (`claude-haiku-5-5`) em todas.** O que muda entre as etapas é o esforço (`effort`), que controla quanto o modelo raciocina antes de responder:
