@@ -17,6 +17,7 @@ from langgraph.types import Command
 from pydantic import ValidationError
 
 from assistant.bank import BankClient, BankError
+from assistant.claude import ClaudeLLM
 from assistant.config import ConfigError, Settings
 from assistant.contract import CancelResult, CaseID, CaseResolution, Customer, Handoff, Payment, RecordResult
 from assistant.formatting import format_brl, format_dt
@@ -234,7 +235,9 @@ async def read_line(prompt: str) -> str | None:
     """Lê uma linha do terminal sem travar o loop de eventos.
 
     Uma thread daemon, e não asyncio.to_thread: com Ctrl-C, o asyncio.run
-    esperaria a thread do executor, presa no input(), até o gerente apertar Enter.
+    esperaria a thread do executor, presa na leitura, até o gerente apertar Enter.
+    E sys.stdin.readline(), e não input(): num terminal, o Python trava ao
+    encerrar se uma thread daemon ainda está parada num input().
     """
     loop = asyncio.get_running_loop()
     future: asyncio.Future[str | None] = loop.create_future()
@@ -244,11 +247,12 @@ async def read_line(prompt: str) -> str | None:
             future.set_result(line)
 
     def read() -> None:
-        try:
-            line: str | None = input(prompt)
-        except EOFError:
-            line = None
+        raw = sys.stdin.readline()
+        # Fim da entrada (Ctrl-D ou pipe fechado) chega como texto vazio.
+        line = raw.removesuffix("\n") if raw else None
         loop.call_soon_threadsafe(deliver, line)
+
+    print(prompt, end="", flush=True)
 
     threading.Thread(target=read, daemon=True).start()
     return await future
@@ -257,8 +261,9 @@ async def read_line(prompt: str) -> str | None:
 async def serve(case_id: CaseID, settings: Settings, ask: Ask = read_line, show: Show = print) -> None:
     settings.state_db.parent.mkdir(parents=True, exist_ok=True)
     async with BankClient.connect(settings) as bank, sqlite_checkpointer(settings.state_db) as checkpointer:
-        # Sem modelo por enquanto: as etapas de LLM avisam que estão indisponíveis.
-        llm = NoLanguageModel()
+        # Sem chave, as etapas de LLM avisam que estão indisponíveis e o
+        # atendimento segue com os fatos (ADR 0006).
+        llm = ClaudeLLM.from_settings(settings) or NoLanguageModel()
         deps = Deps(bank=bank, classifier=llm, model=llm)
         await Session(build_graph(checkpointer), deps, case_id, ask, show).run()
 

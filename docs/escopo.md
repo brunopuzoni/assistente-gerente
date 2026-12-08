@@ -9,12 +9,13 @@ Documento vivo: o que a POC faz, o que ficou de fora de propósito e o que viria
 - **CI no GitHub Actions:** em todo PR e em todo push no `main`, três jobs: o servidor (`gofmt`, `go vet`, `golangci-lint` e testes com o detector de corrida), o agente (ruff, mypy estrito e pytest) e o e2e, com o agente contra o servidor Go real.
 - **Sistemas simulados em SQLite:** migrações embutidas no binário, seed do caso da demo com datas relativas ao relógio e `make db-reset` ([ADR 0004](adr/0004-sqlite-para-os-sistemas-simulados.md)).
 - **Contrato das tools** antes do código, com a audiência na estrutura da resposta ([contrato](contrato-das-tools.md), [ADR 0008](adr/0008-audiencia-na-estrutura-da-resposta.md)).
-- **Tools de leitura** (`get_handoff`, `get_customer`, `get_payment`, `list_recent_payments`): carteira conferida em toda consulta, seções `for_customer` e `for_manager`, schemas com as restrições do contrato e uma linha de log por chamada. Testes provam que nenhum dado restrito sai e que um id de outra carteira responde igual a um inexistente.
+- **Tools de leitura** (`get_handoff`, `get_customer`, `get_payment`, `list_recent_payments`): carteira conferida em toda consulta, seções `for_customer` e `for_manager`, schemas com as restrições do contrato e sem campos nulos (um campo opcional é omitido) e uma linha de log por chamada. Testes provam que nenhum dado restrito sai e que um id de outra carteira responde igual a um inexistente.
 - **Tools com efeito** (`cancel_held_payment`, `record_case`): pré-condições na ordem do contrato, cancelamento com `UPDATE ... WHERE status = 'held'`, chave de idempotência gravada na mesma transação do efeito, auditoria append-only garantida por triggers e `make db-release` para simular o antifraude. Testes cobrem cada recusa, a repetição da chave e tentativas concorrentes.
-- **Cliente MCP do agente:** respostas em modelos pydantic estritos, com uma classe por audiência, erros traduzidos e um CLI que abre o caso. Testado contra um servidor fake e, no e2e, contra o servidor Go.
+- **Cliente MCP do agente:** respostas em modelos pydantic estritos, com uma classe por audiência, e erros traduzidos. Testado contra um servidor fake e, no e2e, contra o servidor Go.
 - **Fluxo do agente no LangGraph** ([fluxo](fluxo-do-agente.md), [ADR 0005](adr/0005-agente-com-langgraph-sem-langchain.md)): uma rodada por fala do gerente, roteamento por intenção em código, pausa para aprovação antes de toda ação com efeito e checkpoint em SQLite, que só reconstrói os tipos do estado. A chave de idempotência nasce com a proposta, e testes provam que a ação roda uma vez ao retomar, ao repetir depois de uma resposta perdida e depois de reiniciar o processo. O diagrama nas docs é gerado do grafo, e um teste falha se os dois divergirem.
 - **Verificador de vazamento:** a fala do LLM é barrada se citar um termo da suspeita ou um dado do gerente, e uma fala segura, montada em código, entra no lugar. Inclui um teste de prompt injection pela conversa do app. Uma paráfrase fora da lista passa: o verificador é uma camada entre outras.
-- **CLI interativo do gerente:** só um "sim" explícito aprova, a aprovação pendente é perguntada ao reabrir o caso, e uma ação aprovada sem resposta do banco bloqueia rodadas novas até ser repetida com a mesma chave. Recusa subir com o tracing do LangSmith ligado. As etapas de LLM ainda usam a implementação indisponível, e cada uma tem um aviso fixo.
+- **CLI interativo do gerente:** só um "sim" explícito aprova, a aprovação pendente é perguntada ao reabrir o caso, e uma ação aprovada sem resposta do banco bloqueia rodadas novas até ser repetida com a mesma chave. Recusa subir com o tracing do LangSmith ligado.
+- **Etapas de LLM com o Claude** ([ADR 0006](adr/0006-llm-por-etapa-atras-de-interfaces.md)): Haiku 5.5 na classificação da fala do gerente (saída estruturada, intenção restrita ao enum, esforço `low`) e na fala sugerida (esforço `medium`), com o modelo de cada etapa em configuração. O prompt da fala recebe só as seções `for_customer`, já formatadas como a cliente as leria, e trata a conversa do app e a fala do gerente como dado. Prompts versionados, uma linha de log por chamada sem o texto, timeout curto, e toda falha, recusa ou resposta incompleta vira o aviso de indisponível. Sem chave de API, o atendimento segue só com os fatos. Testes rodam o SDK real contra uma API falsa e conferem que nada do gerente sai na requisição.
 
 ## Planejado para esta entrega
 
@@ -23,12 +24,14 @@ Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app
 - [x] Servidor MCP em Go com os dados fictícios do caso e a classificação por audiência
 - [x] Agente em Python com fluxo determinístico em etapas
 - [ ] Resumo do handoff com o que a cliente disse e o que o app já informou a ela
-- [ ] Fala sugerida só com dados `cliente`, no tom do banco, mais um verificador de vazamento em código
+- [x] Fala sugerida pelo LLM só com dados `cliente`, no tom do banco
+- [x] Verificador de vazamento em código sobre a fala sugerida
 - [ ] Feedback do gerente (útil / não útil) em cada sugestão, registrado na telemetria
 - [x] Apoio à decisão de manter ou cancelar a transação retida, com orientação genérica de segurança e sem citar os alertas do destino
 - [x] Ações com efeito (cancelar a transação retida, registrar o atendimento) com aprovação do gerente e pré-condições validadas no servidor
 - [x] Máquina de estados da transação no servidor (`retida → liberada | cancelada | devolvida`)
 - [x] Testes do fluxo com um LLM fake
+- [ ] Passo com autonomia limitada para perguntas abertas do gerente: o LLM escolhe entre as tools de leitura, com limite de chamadas ([ADR 0006](adr/0006-llm-por-etapa-atras-de-interfaces.md)). Até lá, uma fala fora das intenções conhecidas pede reformulação
 - [ ] Trace por etapa: latência, tokens e custo
 - [ ] Avaliação por cenários: tools chamadas, bloqueios respeitados, nenhum vazamento
 - [ ] Conjunto rotulado de falas do gerente para medir a classificação de intenção

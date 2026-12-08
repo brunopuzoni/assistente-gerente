@@ -5,6 +5,7 @@ description = "Agente do assistente do gerente: conduz o atendimento usando as t
 requires-python = ">=3.15"
 dependencies = [
     "aiosqlite>=0.22.1",
+    "anthropic>=2.18.0",
     "httpx2>=2.18.0",
     "langgraph>=1.2.25",
     "langgraph-checkpoint-sqlite>=3.1.3",

@@ -1,7 +1,7 @@
 # ADR 0006: Claude como LLM, com modelo por etapa e atrás de interfaces
 
 - **Status:** aceito
-- **Data:** 2026-12-05
+- **Data:** 2026-12-05 (revisto em 2026-12-07: Haiku 5.5 em todas as etapas)
 
 ## Contexto
 
@@ -32,18 +32,20 @@ Para a classificação, avaliamos também os modelos de decisão (Jev, da TypeSa
 - `IntentClassifier`: recebe a fala do gerente e devolve uma intenção do conjunto fechado. Uma resposta fora do conjunto vira `other`, e o código trata `other` pedindo ao gerente que reformule.
 - `LanguageModel`: geração de texto e o loop de tool use do passo com autonomia limitada.
 
-**Modelo por etapa, em configuração.** O ponto de partida é:
+**Modelo por etapa, em configuração, com o Claude Haiku 5.5 (`claude-haiku-5-5`) em todas.** O que muda entre as etapas é o esforço (`effort`), que controla quanto o modelo raciocina antes de responder:
 
-| Etapa | Modelo | Como |
-|---|---|---|
-| Classificação | Claude Haiku 5.5 (`claude-haiku-5-5`) | Saída estruturada, com a intenção restrita a um enum |
-| Resumo e briefing | Claude Sonnet 5.5 (`claude-sonnet-5-5`) | Texto |
-| Fala sugerida | Claude Sonnet 5.5 | Texto, depois verificado pelo verificador de vazamento |
-| Passo com autonomia | Claude Sonnet 5.5 | Tool use só com as tools de leitura, com limite de chamadas |
+| Etapa | Modelo | Esforço | Como |
+|---|---|---|---|
+| Classificação | Haiku 5.5 | `low` | Saída estruturada, com a intenção restrita a um enum |
+| Resumo e briefing | Haiku 5.5 | a medir | Texto |
+| Fala sugerida | Haiku 5.5 | `medium` | Texto, depois verificado pelo verificador de vazamento |
+| Passo com autonomia | Haiku 5.5 | a medir | Tool use só com as tools de leitura, com limite de chamadas |
 
-**A escolha final sai de medição.**
+O Haiku 5.5 é o primeiro Haiku com controle de esforço, o que dá a cada etapa um ajuste de qualidade sem trocar de modelo. O Claude Sonnet 5.5 (`claude-sonnet-5-5`) custa cerca de 20 vezes mais por token e é mais lento, e nenhuma etapa tem, até aqui, sinal de que precise dele.
+
+**A medição confirma ou muda a escolha.**
 - Um conjunto de falas de gerente em português, rotuladas à mão, mede o acerto da classificação por intenção e a latência.
-- Os cenários de avaliação rodam as etapas de texto e o passo com autonomia com o Haiku 5.5 e com o Sonnet 5.5, e comparam qualidade, latência e custo. O Sonnet 5.5 custa cerca de 20 vezes mais por token. Ele só fica numa etapa se a diferença de qualidade compensar ser mais lento e mais caro. Onde não compensar, a etapa passa a usar o Haiku 5.5.
+- Os cenários de avaliação rodam as etapas de texto e o passo com autonomia com o Haiku 5.5 e com o Sonnet 5.5, e comparam qualidade, latência e custo. Uma etapa só passa para o Sonnet 5.5 se a diferença de qualidade compensar ser mais lento e mais caro. Antes disso, vale medir o Haiku 5.5 com um esforço maior.
 
 **Prompts versionados no repositório.** Cada chamada registra na telemetria a etapa, o modelo, a versão do prompt, a latência e os tokens.
 
@@ -55,9 +57,9 @@ Para a classificação, avaliamos também os modelos de decisão (Jev, da TypeSa
 
 | Alternativa | Por que não |
 |---|---|
-| Modelo de decisão (Clef-flash ou Jev) na classificação | Tem um ponto forte real: devolve probabilidades, e o código poderia exigir uma confiança mínima antes de seguir. Mas acrescenta um segundo provedor recebendo dados do atendimento, uma segunda chave e mais um ponto de falha na demo. O suporte a português não está documentado, os benchmarks são do fornecedor, e o volume (poucas classificações por atendimento) não torna perceptível o ganho de custo e latência. Fica como experimento: uma segunda implementação de `IntentClassifier`, medida no mesmo conjunto rotulado |
+| Modelo de decisão (Clef-flash ou Jev) na classificação | Tem um ponto forte real: devolve probabilidades, e o código poderia exigir uma confiança mínima antes de seguir. Mas acrescenta um segundo provedor recebendo dados do atendimento, uma segunda chave e mais um ponto de falha na demo. O suporte a português não está documentado. No Decision Index, da Artificial Analysis, um benchmark independente de classificação e decisão, o Haiku 5.5 com esforço baixo acerta mais que o Jev, sendo mais lento e mais caro por tarefa. No volume da POC (poucas classificações por atendimento), essa diferença de custo e latência não é perceptível. Fica como experimento: uma segunda implementação de `IntentClassifier`, medida no mesmo conjunto rotulado |
 | Modelo maior (Claude Opus 5.5) nas etapas de texto | Desproporcional à tarefa: textos curtos, contexto pequeno e decisões já tomadas pelo código. Traria mais latência e custo sem ganho esperado |
-| Um modelo só para todas as etapas | Mais simples de configurar, mas a classificação não precisa de um modelo maior. Com o modelo por etapa em configuração, essa opção continua a uma linha de distância, se a medição apontar para ela |
+| Sonnet 5.5 nas etapas de texto, como ponto de partida | Foi o desenho inicial. Começar pelo modelo mais caro e descer só com medição inverte o ônus: o Haiku 5.5 com esforço ajustável cobre as etapas, e o Sonnet 5.5 fica como alternativa medida na avaliação. O modelo continua em configuração, por etapa, então a troca é uma variável |
 | Gateway com vários provedores | Mais uma camada sem ganho. As interfaces já isolam o provedor |
 | Modelo local (Ollama) | Sem custo de API e sem dados saindo da máquina, mas com qualidade inferior em português e dependente do hardware da demo |
 
