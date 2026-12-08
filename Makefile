@@ -2,6 +2,15 @@
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
+# Variáveis locais (a chave da Anthropic, o coletor OTLP) ficam num .env fora
+# do git, e o .env.example lista quais. Uma variável já definida no shell ou na
+# linha de comando vence o .env, como nos carregadores de .env.
+ifneq (,$(wildcard .env))
+DOTENV_VARS := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
+$(foreach v,$(DOTENV_VARS),$(if $(filter environment command,$(firstword $(origin $(v)))),,$(eval $(v) := $(shell sed -n 's/^$(v)=//p' .env | head -n 1))))
+export $(DOTENV_VARS)
+endif
+
 # Chaves e token de desenvolvimento ficam fora do git, em .dev/.
 DEV_DIR := $(CURDIR)/.dev
 MCP_JWT_PUBLIC_KEY ?= $(DEV_DIR)/jwt.pub

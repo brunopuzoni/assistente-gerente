@@ -41,14 +41,16 @@ As decisões estão nos [ADRs](docs/adr/).
 Requer Go 1.27, [uv](https://docs.astral.sh/uv/) para o agente e, para o `make mcp-lint`, o [golangci-lint](https://golangci-lint.run) v2. Rode `make` para ver todos os alvos.
 
 ```bash
+cp .env.example .env              # uma vez: a chave da Anthropic e o coletor OTLP, se for usar
 make dev-keys                     # par de chaves Ed25519 em .dev/ (uma vez)
 make db-reset                     # banco SQLite em .dev/ com o caso da demo
 make mcp-run                      # servidor MCP em http://localhost:8080/mcp
 export MCP_TOKEN=$(make dev-token SUB=G001)
-export ANTHROPIC_API_KEY=...        # opcional: sem ela, o agente segue só com os fatos
 make agent-run                    # abre o caso case_01 no agente
 make db-release                   # simula o antifraude liberando o PIX retido
 ```
+
+O `make` carrega o `.env` em todos os alvos, e uma variável exportada no shell vence a do arquivo. Sem `ANTHROPIC_API_KEY`, o agente segue só com os fatos.
 
 O agente é uma conversa no terminal: cada frase digitada é o que a cliente perguntou ou pediu, e `/ajuda` lista os comandos. Uma ação com efeito só roda depois de o gerente digitar `sim`. Cada atendimento fica salvo em `.dev/atendimentos.sqlite` (ou em `AGENT_STATE_DB`): sair e abrir o mesmo caso continua de onde parou. O agente se recusa a subir com o tracing do LangSmith ligado (`LANGSMITH_TRACING` ou `LANGCHAIN_TRACING_V2`), que enviaria os dados do atendimento para fora.
 
@@ -60,8 +62,7 @@ O servidor exporta traces e métricas por OpenTelemetry quando `OTEL_EXPORTER_OT
 
 ```bash
 make obs-up                       # Grafana em http://localhost:3000 e coletor OTLP na porta 4318
-export OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318
-make mcp-run
+make mcp-run                      # com OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 descomentada no .env
 ```
 
 O dashboard "Servidor MCP: tools", na pasta "Assistente do gerente", mostra o volume, a taxa de erro, a latência e as recusas do banco por tool, e os traces recentes. `make obs-down` derruba o container.
