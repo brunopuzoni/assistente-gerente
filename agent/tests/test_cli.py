@@ -1,3 +1,4 @@
+import io
 from collections.abc import Callable, Iterable
 from typing import Any
 
@@ -6,7 +7,7 @@ from langgraph.types import Command
 from mcp import Client
 
 from assistant.bank import BankClient
-from assistant.cli import STALLED_NOTICE, Session, format_facts, main
+from assistant.cli import STALLED_NOTICE, Session, format_facts, main, read_line
 from assistant.graph import CaseGraph, round_input, thread_config
 from assistant.nodes import REJECTED_NOTICE, Deps
 from tests.fake_server import FakeData, build_server
@@ -199,3 +200,16 @@ def test_langsmith_tracing_on_refuses_to_start(
 
     assert main(["case_01"]) == 1
     assert "LANGSMITH_TRACING" in capsys.readouterr().err
+
+
+@pytest.mark.anyio
+async def test_read_line_drops_bytes_that_are_not_utf8(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Metade de um acento apagado pela metade no TTY do Docker: o surrogate
+    # que sobrava derrubava o JSON da chamada ao modelo.
+    stdin = io.TextIOWrapper(io.BytesIO(b"servi\xc2\xc3\xa7o\n"), encoding="utf-8", errors="surrogateescape")
+    monkeypatch.setattr("sys.stdin", stdin)
+
+    line = await read_line("> ")
+
+    assert line == "serviço"
+    line.encode("utf-8")
