@@ -43,7 +43,7 @@ Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkp
 | Nó | O que faz | LLM | Efeito no banco |
 |---|---|---|---|
 | `start_round` | Zera a saída da rodada anterior, para uma fala velha não reaparecer | não | não |
-| `load_case` | Carrega o caso e a cliente uma vez, e relê a transação em toda rodada | não | não (só leitura) |
+| `load_case` | Carrega o caso e a cliente uma vez, relê a transação em toda rodada e avisa o gerente quando a situação dela mudou desde a rodada anterior | não | não (só leitura) |
 | `classify` | Classifica a intenção da fala | sim | não |
 | `draft_reply` | Pede a fala sugerida, só com as seções `for_customer` | sim | não |
 | `answer_question` | Passo com autonomia limitada: o LLM decide se lê os pagamentos recentes da cliente antes de redigir a fala, com no máximo três leituras | sim | não (só leitura) |
@@ -62,6 +62,7 @@ Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkp
 - **Aprovação velha não executa.** Uma rodada nova zera a proposta pendente. O CLI pergunta a aprovação pendente antes de qualquer fala, e bloqueia rodadas novas enquanto uma ação aprovada não tiver resposta do banco.
 - **O LLM só vê o que pode ser dito à cliente**, e a fala dele passa pelo verificador antes de chegar ao gerente.
 - **O passo com autonomia só lê, e só da cliente do caso.** A única tool que o modelo vê é a leitura dos pagamentos recentes. O id da cliente fica no código, o resultado volta só com as seções `for_customer` e o verificador confere a fala contra as seções do gerente de tudo o que foi lido. As tools com efeito nunca ficam ao alcance do modelo.
+- **Uma mudança na transação aparece em código.** Se o antifraude liberar a transação no meio do atendimento, a rodada seguinte traz um aviso fixo ao gerente, com ou sem LLM. O prompt da fala separa a situação de agora da conversa do app, que é anterior.
 - **Sem LLM, o atendimento segue.** Cada etapa de LLM tem um aviso fixo para quando o modelo não responde.
 
 ## Atualizar o diagrama
