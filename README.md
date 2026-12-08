@@ -58,5 +58,6 @@ A CI roda em todo PR três jobs: o servidor (`make mcp-lint` e `make mcp-test`),
 ## Documentação
 
 - [Decisões de arquitetura (ADRs)](docs/adr/)
+- [Fluxo do agente: o grafo, os nós e as garantias](docs/fluxo-do-agente.md)
 - [Escopo: o que foi feito, o que ficou de fora e ideias futuras](docs/escopo.md)
 - [Uso de IA no desenvolvimento](docs/uso-de-ia.md)

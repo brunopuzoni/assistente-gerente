@@ -14,6 +14,7 @@ from typing import Protocol
 import aiosqlite
 from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
@@ -88,6 +89,15 @@ def build_graph(checkpointer: BaseCheckpointSaver[str]) -> CaseGraph:
     return g.compile(checkpointer=checkpointer)
 
 
+def mermaid() -> str:
+    """O grafo em Mermaid, como está em docs/fluxo-do-agente.md.
+
+    Sem estilos: o texto fica estável e o GitHub desenha sem depender de HTML
+    nos rótulos. Um teste compara com o arquivo, e a doc não fica para trás.
+    """
+    return build_graph(InMemorySaver()).get_graph().draw_mermaid(with_styles=False)
+
+
 class _RuntimeNode(Protocol):
     def __call__(self, state: CaseState, *, runtime: Runtime[Deps]) -> Awaitable[CaseState]: ...
 
@@ -128,3 +138,7 @@ def round_input(case_id: CaseID, utterance: str | None = None, close: CloseReque
     encerramento pedido antes voltaria a ser proposto numa fala qualquer.
     """
     return {"case_id": case_id, "utterance": utterance, "close": close}
+
+
+if __name__ == "__main__":
+    print(mermaid(), end="")
