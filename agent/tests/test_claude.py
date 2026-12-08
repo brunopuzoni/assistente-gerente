@@ -25,7 +25,7 @@ from assistant.contract import (
     PaymentForCustomer,
     PaymentForManager,
 )
-from assistant.llm import LLMUnavailableError
+from assistant.llm import INTENTS, LLMUnavailableError
 from assistant.prompts import render_facts
 
 type Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -104,7 +104,7 @@ async def test_classify_schema_limits_the_intent_to_the_closed_set() -> None:
 
     schema = api.bodies[0]["output_config"]["format"]["schema"]
     intent = json.dumps(schema)
-    for name in ("deadline_question", "account_question", "third_party_question", "cancel_request", "other"):
+    for name in INTENTS:
         assert name in intent
 
 

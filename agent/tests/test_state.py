@@ -91,6 +91,7 @@ def test_intents_are_the_closed_set() -> None:
         "account_question",
         "third_party_question",
         "cancel_request",
+        "open_question",
         "other",
     }
 

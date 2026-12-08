@@ -35,6 +35,8 @@ INTENT_ROUTES: dict[Intent, str] = {
     "account_question": "draft_reply",
     "third_party_question": "third_party_reply",
     "cancel_request": "propose_cancel",
+    # Provisório: o passo com autonomia entra no commit seguinte.
+    "open_question": "ask_rephrase",
     "other": "ask_rephrase",
 }
 

@@ -15,6 +15,7 @@ type Intent = Literal[
     "account_question",
     "third_party_question",
     "cancel_request",
+    "open_question",
     "other",
 ]
 INTENTS: tuple[Intent, ...] = get_args(Intent.__value__)
