@@ -12,6 +12,8 @@ type (
 	CustomerID string
 	// PaymentID identifica uma transação (pay_...).
 	PaymentID string
+	// PassageID identifica um trecho da base de conhecimento (gdn_...).
+	PassageID string
 	// IdempotencyKey identifica uma ação com efeito (UUID em texto). Nasce
 	// com a proposta da ação no agente e se repete nas novas tentativas.
 	IdempotencyKey string
@@ -91,6 +93,17 @@ type MessageAuthor string
 const (
 	AuthorCustomer MessageAuthor = "customer"
 	AuthorApp      MessageAuthor = "app"
+)
+
+// Audience é a classificação de um trecho da base de conhecimento.
+type Audience string
+
+// Audiências de um trecho. Um trecho restricted fica no servidor: nenhuma
+// busca o devolve.
+const (
+	AudienceCustomer   Audience = "customer"
+	AudienceManager    Audience = "manager"
+	AudienceRestricted Audience = "restricted"
 )
 
 // StatusLabel é o estado da transação na redação para a cliente. O servidor

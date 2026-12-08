@@ -22,9 +22,9 @@ const (
 // ReviewWindow é o prazo fictício da análise de uma transação retida.
 const ReviewWindow = 72 * time.Hour
 
-// Seed grava o caso fictício da demo, com datas relativas ao relógio: a
-// transação aparece retida há 26 horas em qualquer dia de demo. Espera um
-// banco vazio e grava tudo numa transação.
+// Seed grava o caso fictício da demo, com datas relativas ao relógio, e a base
+// de conhecimento do gerente: a transação aparece retida há 26 horas em
+// qualquer dia de demo. Espera um banco vazio e grava tudo numa transação.
 func Seed(ctx context.Context, db *sql.DB, clk clock.Clock) error {
 	now := clk.Now().UTC().Truncate(time.Minute)
 	ago := func(d time.Duration) string { return formatTime(now.Add(-d)) }
@@ -100,6 +100,9 @@ func Seed(ctx context.Context, db *sql.DB, clk clock.Clock) error {
 				return fmt.Errorf("seed: %w", err)
 			}
 		}
+	}
+	if err := seedGuidance(ctx, tx); err != nil {
+		return fmt.Errorf("seed: %w", err)
 	}
 	return tx.Commit()
 }
