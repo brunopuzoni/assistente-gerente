@@ -14,7 +14,8 @@ Documento vivo: o que a POC faz, o que ficou de fora de propósito e o que viria
 - **Cliente MCP do agente:** respostas em modelos pydantic estritos, com uma classe por audiência, e erros traduzidos. Testado contra um servidor fake e, no e2e, contra o servidor Go.
 - **Fluxo do agente no LangGraph** ([fluxo](fluxo-do-agente.md), [ADR 0005](adr/0005-agente-com-langgraph-sem-langchain.md)): uma rodada por fala do gerente, roteamento por intenção em código, pausa para aprovação antes de toda ação com efeito e checkpoint em SQLite, que só reconstrói os tipos do estado. A chave de idempotência nasce com a proposta, e testes provam que a ação roda uma vez ao retomar, ao repetir depois de uma resposta perdida e depois de reiniciar o processo. O diagrama nas docs é gerado do grafo, e um teste falha se os dois divergirem.
 - **Verificador de vazamento:** a fala do LLM é barrada se citar um termo da suspeita ou um dado do gerente, e uma fala segura, montada em código, entra no lugar. Inclui um teste de prompt injection pela conversa do app. Uma paráfrase fora da lista passa: o verificador é uma camada entre outras.
-- **CLI interativo do gerente:** só um "sim" explícito aprova, a aprovação pendente é perguntada ao reabrir o caso, e uma ação aprovada sem resposta do banco bloqueia rodadas novas até ser repetida com a mesma chave. Recusa subir com o tracing do LangSmith ligado. As etapas de LLM ainda usam a implementação indisponível, e cada uma tem um aviso fixo.
+- **CLI interativo do gerente:** só um "sim" explícito aprova, a aprovação pendente é perguntada ao reabrir o caso, e uma ação aprovada sem resposta do banco bloqueia rodadas novas até ser repetida com a mesma chave. Recusa subir com o tracing do LangSmith ligado.
+- **Etapas de LLM com o Claude** ([ADR 0006](adr/0006-llm-por-etapa-atras-de-interfaces.md)): Haiku 5.5 na classificação da fala do gerente (saída estruturada, intenção restrita ao enum, esforço `low`) e na fala sugerida (esforço `medium`), com o modelo de cada etapa em configuração. O prompt da fala recebe só as seções `for_customer`, já formatadas como a cliente as leria, e trata a conversa do app e a fala do gerente como dado. Prompts versionados, uma linha de log por chamada sem o texto, timeout curto, e toda falha, recusa ou resposta incompleta vira o aviso de indisponível. Sem chave de API, o atendimento segue só com os fatos. Testes rodam o SDK real contra uma API falsa e conferem que nada do gerente sai na requisição.
 
 ## Planejado para esta entrega
 
@@ -23,7 +24,7 @@ Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app
 - [x] Servidor MCP em Go com os dados fictícios do caso e a classificação por audiência
 - [x] Agente em Python com fluxo determinístico em etapas
 - [ ] Resumo do handoff com o que a cliente disse e o que o app já informou a ela
-- [ ] Fala sugerida pelo LLM só com dados `cliente`, no tom do banco
+- [x] Fala sugerida pelo LLM só com dados `cliente`, no tom do banco
 - [x] Verificador de vazamento em código sobre a fala sugerida
 - [ ] Feedback do gerente (útil / não útil) em cada sugestão, registrado na telemetria
 - [x] Apoio à decisão de manter ou cancelar a transação retida, com orientação genérica de segurança e sem citar os alertas do destino
