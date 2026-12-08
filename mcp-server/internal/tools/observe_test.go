@@ -105,6 +105,13 @@ func TestToolCallsAreMeasuredWithTheMCPConvention(t *testing.T) {
 			tool: "get_payment", outcome: outcomeOK,
 		},
 		{
+			name: "busca sem resposta na base é resultado, não erro",
+			call: func(t *testing.T, o *observed) {
+				o.call(t, store.SeedManagerID, "search_guidance", map[string]any{"query": "Qual a cotação do dólar hoje?"})
+			},
+			tool: "search_guidance", outcome: outcomeOK,
+		},
+		{
 			name: "outra carteira é não encontrado, e conta como erro",
 			call: func(t *testing.T, o *observed) {
 				o.call(t, store.SeedOtherManagerID, "get_payment", map[string]any{"payment_id": store.SeedPaymentID})

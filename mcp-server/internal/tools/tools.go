@@ -32,6 +32,8 @@ Toda resposta de leitura tem três partes:
 - for_manager: o que só o gerente vê. Nunca repasse for_manager à cliente, nem com outras palavras.
 Dados restritos não saem deste servidor.
 
+search_guidance busca na base de conhecimento do gerente (regras do PIX e do MED, prazos, golpes, orientação de segurança e sigilo), com as mesmas duas seções. Com found false, a base não tem a resposta: diga isso ao gerente e não improvise uma regra. A fala à cliente só usa trechos de for_customer e cita o id de cada um.
+
 cancel_held_payment e record_case mudam dados: só são chamadas depois da aprovação explícita do gerente, com a idempotency_key gerada junto com a proposta. Uma recusa (not_held, over_limit...) é resultado, não erro.
 
 Comece por get_handoff com o case_id do atendimento e use os ids de for_manager nas outras tools.
@@ -47,15 +49,22 @@ type Store interface {
 	RecordCase(ctx context.Context, managerID string, req store.RecordRequest, key domain.IdempotencyKey) (store.RecordResult, bool, error)
 }
 
+// Retriever busca na base de conhecimento. A tool não sabe se o ranking é
+// lexical, vetorial ou híbrido (ADR 0009), só que nenhum trecho restrito
+// volta.
+type Retriever interface {
+	Search(ctx context.Context, query string, k int) ([]store.Passage, error)
+}
+
 // NewServer monta o servidor MCP com as tools, o log por chamada e a
 // telemetria (ADR 0010).
-func NewServer(logger *slog.Logger, st Store, version string, obs Observability) (*mcp.Server, error) {
+func NewServer(logger *slog.Logger, st Store, rt Retriever, version string, obs Observability) (*mcp.Server, error) {
 	s := mcp.NewServer(
 		&mcp.Implementation{Name: ServerName, Version: version},
 		&mcp.ServerOptions{Logger: logger, Instructions: instructions},
 	)
 	c := &catalog{server: s, names: map[string]bool{}}
-	if err := registerTools(c, handlers{store: st, logger: logger}); err != nil {
+	if err := registerTools(c, handlers{store: st, retriever: rt, logger: logger}); err != nil {
 		return nil, err
 	}
 	observe, err := observeCalls(logger, version, obs, c.names)
@@ -67,10 +76,11 @@ func NewServer(logger *slog.Logger, st Store, version string, obs Observability)
 }
 
 // handlers guarda as dependências das tools. Os handlers ficam nos arquivos
-// de cada entidade (case.go, customer.go, payment.go).
+// de cada entidade (case.go, customer.go, payment.go, guidance.go).
 type handlers struct {
-	store  Store
-	logger *slog.Logger
+	store     Store
+	retriever Retriever
+	logger    *slog.Logger
 }
 
 // brt é o fuso das datas devolvidas. O Brasil não tem horário de verão desde
@@ -105,6 +115,11 @@ func registerTools(c *catalog, h handlers) error {
 			Description: "As transações mais recentes da cliente, para perguntas sobre a conta. Para uma transação específica, prefira get_payment." + audience,
 			Annotations: readOnly,
 		}, h.listRecentPayments),
+		addTool(c, &mcp.Tool{
+			Name:        "search_guidance",
+			Description: "Busca na base de conhecimento do gerente: regras do PIX e do MED, prazos, golpes comuns, orientação de segurança e sigilo. found false quando a base não tem a resposta; nesse caso, diga que não encontrou e não improvise uma regra. A fala à cliente usa só trechos de for_customer e cita o id de cada um." + audience,
+			Annotations: readOnly,
+		}, h.searchGuidance),
 		addTool(c, &mcp.Tool{
 			Name:        "cancel_held_payment",
 			Description: "Cancela a transação retida do caso, e o valor volta para a cliente. Só depois da aprovação explícita do gerente. O servidor confere o caso aberto, a titularidade, a alçada e se a transação ainda está retida; uma recusa volta em outcome, com o estado real em current_status. Repita a mesma idempotency_key numa nova tentativa.",

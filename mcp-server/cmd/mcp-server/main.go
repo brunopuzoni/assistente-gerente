@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -38,6 +39,11 @@ func run(logger *slog.Logger) error {
 	issuer := flag.String("jwt-issuer", envOr("MCP_JWT_ISSUER", auth.DefaultIssuer), "iss aceito (variável MCP_JWT_ISSUER)")
 	audience := flag.String("jwt-audience", envOr("MCP_JWT_AUDIENCE", auth.DefaultAudience), "aud aceita (variável MCP_JWT_AUDIENCE)")
 	dbPath := flag.String("db", os.Getenv("MCP_DB"), "arquivo do banco SQLite (variável MCP_DB)")
+	minScore, err := envFloat("MCP_GUIDANCE_MIN_SCORE", store.DefaultGuidanceMinScore)
+	if err != nil {
+		return err
+	}
+	flag.Float64Var(&minScore, "guidance-min-score", minScore, "score mínimo de um trecho em search_guidance (variável MCP_GUIDANCE_MIN_SCORE)")
 	flag.Parse()
 
 	// Sem chave o servidor não sobe: não existe modo sem autenticação.
@@ -88,7 +94,8 @@ func run(logger *slog.Logger) error {
 		}
 	}()
 
-	mcpServer, err := tools.NewServer(logger, store.New(db, clock.System{}), version,
+	mcpServer, err := tools.NewServer(logger, store.New(db, clock.System{}),
+		store.NewLexicalRetriever(db, minScore), version,
 		tools.Observability{Tracers: tel.Tracers, Meters: tel.Meters})
 	if err != nil {
 		return err
@@ -120,6 +127,18 @@ func run(logger *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+func envFloat(key string, fallback float64) (float64, error) {
+	v := os.Getenv(key)
+	if v == "" {
+		return fallback, nil
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return 0, fmt.Errorf("%s inválida: %w", key, err)
+	}
+	return f, nil
 }
 
 func envOr(key, fallback string) string {
