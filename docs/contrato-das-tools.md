@@ -188,7 +188,7 @@ Exemplo:
       {
         "id": "gdn_med01",
         "title": "Devolução pelo MED",
-        "text": "Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias. A devolução depende de haver saldo na conta de quem recebeu e não é garantida.",
+        "text": "Quem foi vítima de golpe pode pedir a devolução de um PIX pelo app em até 80 dias. Quanto antes o pedido for feito, maior a chance de ainda haver saldo na conta de quem recebeu. A devolução depende desse saldo e não é garantida.",
         "rank": 1
       }
     ]
