@@ -1,15 +1,7 @@
 import pytest
 
 from assistant.bank import BankClient
-from assistant.cli import format_brl, format_facts, load_case, main
-
-
-@pytest.mark.parametrize(
-    ("cents", "text"),
-    [(0, "R$ 0,00"), (5, "R$ 0,05"), (350000, "R$ 3.500,00"), (123456789, "R$ 1.234.567,89")],
-)
-def test_format_brl(cents: int, text: str) -> None:
-    assert format_brl(cents) == text
+from assistant.cli import format_facts, load_case, main
 
 
 @pytest.mark.anyio

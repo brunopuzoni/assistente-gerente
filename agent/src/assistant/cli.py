@@ -3,11 +3,11 @@
 import argparse
 import asyncio
 import sys
-from datetime import datetime
 
 from assistant.bank import BankClient, BankError
 from assistant.config import ConfigError, Settings
 from assistant.contract import Customer, Handoff, Payment
+from assistant.formatting import format_brl, format_dt
 
 
 async def load_case(bank: BankClient, case_id: str) -> tuple[Handoff, Customer, Payment]:
@@ -44,15 +44,6 @@ def format_facts(handoff: Handoff, customer: Customer, payment: Payment) -> str:
         author = "Cliente" if m.author == "customer" else "App"
         lines.append(f"  [{m.sent_at:%H:%M}] {author}: {m.text}")
     return "\n".join(lines)
-
-
-def format_brl(cents: int) -> str:
-    reais = f"{cents // 100:,}".replace(",", ".")
-    return f"R$ {reais},{cents % 100:02d}"
-
-
-def format_dt(dt: datetime) -> str:
-    return f"{dt:%d/%m/%Y %H:%M}"
 
 
 async def run(case_id: str, settings: Settings) -> str:
