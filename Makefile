@@ -25,10 +25,10 @@ CASE ?= case_01
 PAY ?= pay_01
 
 .PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset db-release obs-up obs-down \
-	up down docker-agent docker-token docker-db-reset docker-db-release docker-clean
+	up down docker-agent docker-agent-build docker-token docker-db-reset docker-db-release docker-clean
 
 help: ## Lista os alvos
-	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-17s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
 
 mcp-run: ## Sobe o servidor MCP (porta 8080, ou MCP_ADDR; precisa de make dev-keys e make db-reset)
 	cd mcp-server && go run -ldflags "-X main.version=$(VERSION)" ./cmd/mcp-server
@@ -84,8 +84,14 @@ up: ## Sobe com Docker o servidor MCP (porta 8080, banco semeado na primeira vez
 down: ## Derruba o Compose, mantendo chaves, banco e atendimentos nos volumes
 	docker compose --profile agent down
 
+# Sem --build: reconstruir a cada abertura deixava lento sair e reabrir o
+# caso. O Compose só constrói a imagem quando ela ainda não existe.
 docker-agent: ## Abre o atendimento CASE=case_01 no agente do Compose, com um token novo de SUB=G001
-	@token="$$($(DOCKER_TOKEN))" && MCP_TOKEN="$$token" docker compose run --rm --build agent $(CASE)
+	@token="$$($(DOCKER_TOKEN))" && MCP_TOKEN="$$token" docker compose run --rm agent $(CASE)
+
+docker-agent-build: ## Reconstrói a imagem do agente, depois de mudar o código, e abre o atendimento
+	docker compose --profile agent build agent
+	@$(MAKE) --no-print-directory docker-agent
 
 docker-token: ## Emite o token de um gerente (SUB=G001) com as chaves do Compose
 	@$(DOCKER_TOKEN)
