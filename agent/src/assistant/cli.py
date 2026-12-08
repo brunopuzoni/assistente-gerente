@@ -86,6 +86,9 @@ def format_facts(handoff: Handoff, customer: Customer, payment: Payment) -> str:
 def format_round(state: CaseState) -> str:
     """O resultado de uma rodada: a fala sugerida e o aviso ao gerente."""
     lines: list[str] = []
+    status_change = state.get("status_change")
+    if status_change:
+        lines.append(f"Atenção: {status_change}")
     reply = state.get("reply")
     if reply is not None:
         source = "texto fixo" if reply.source == "fixed" else "assistente"
@@ -161,6 +164,8 @@ class Session:
                 except BankError as err:
                     self.show(f"erro: {err}")
                     return False
+                if status_change := out.get("status_change"):
+                    self.show(f"Atenção: {status_change}")
                 self.show(format_facts(out["handoff"], out["customer"], out["payment"]))
             case "/retomar":
                 if not stalled:

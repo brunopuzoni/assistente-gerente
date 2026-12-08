@@ -26,6 +26,7 @@ def test_start_round_clears_the_previous_output() -> None:
         "approved": None,
         "result": None,
         "looked_up": (),
+        "status_change": None,
     }
 
 
@@ -36,9 +37,22 @@ async def test_load_case_reads_the_case_once_and_the_payment_every_round(deps: D
 
     second = await nodes.load_case(state, deps)
 
-    assert set(second) == {"payment"}
+    assert set(second) == {"payment", "status_change"}
     assert second["payment"].for_manager.status == "released"
     assert [name for name, _ in data.calls] == ["get_handoff", "get_customer", "get_payment", "get_payment"]
+
+
+@pytest.mark.anyio
+async def test_load_case_warns_when_the_payment_changed_since_the_last_round(deps: Deps, data: FakeData) -> None:
+    state = await loaded(deps)
+    assert "status_change" not in state
+
+    data.payments["pay_01"]["for_manager"] = {"status": "released"}
+    update = await nodes.load_case(state, deps)
+
+    assert update["status_change"] == nodes.STATUS_CHANGE_NOTICE.format(before="retida", now="liberada")
+    state.update(update)
+    assert "status_change" not in await nodes.load_case(state, deps)
 
 
 @pytest.mark.anyio

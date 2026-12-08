@@ -167,6 +167,21 @@ async def test_a_new_utterance_drops_the_pending_proposal(graph: CaseGraph, deps
 
 
 @pytest.mark.anyio
+async def test_a_release_between_rounds_is_told_to_the_manager_once(
+    graph: CaseGraph, deps: Deps, data: FakeData
+) -> None:
+    await opened(graph, deps)
+    data.payments["pay_01"]["for_manager"] = {"status": "released"}
+
+    first = await say(graph, deps, "Quando o dinheiro cai?")
+    second = await say(graph, deps, "Quando o dinheiro cai?")
+
+    assert "estava retida e agora está liberada" in first["status_change"]
+    assert first["reply"] is not None
+    assert second["status_change"] is None
+
+
+@pytest.mark.anyio
 async def test_released_while_waiting_for_approval(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
     await opened(graph, deps)
     await say(graph, deps, "Ela quer cancelar")
