@@ -11,10 +11,11 @@ graph TD;
 	classify -.-> __end__;
 	classify -.-> answer_question;
 	classify -.-> ask_rephrase;
-	classify -.-> draft_reply;
-	classify -.-> propose_cancel;
-	classify -.-> third_party_reply;
+	classify -.-> fetch_guidance;
 	draft_reply --> check_reply;
+	fetch_guidance -.-> draft_reply;
+	fetch_guidance -.-> propose_cancel;
+	fetch_guidance -.-> third_party_reply;
 	load_case -.-> __end__;
 	load_case -.-> classify;
 	load_case -.-> propose_record;
@@ -45,9 +46,10 @@ Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkp
 | `start_round` | Zera a saída da rodada anterior, para uma fala velha não reaparecer | não | não |
 | `load_case` | Carrega o caso e a cliente uma vez, relê a transação em toda rodada e avisa o gerente quando a situação dela mudou desde a rodada anterior | não | não (só leitura) |
 | `classify` | Classifica a intenção da fala | sim | não |
-| `draft_reply` | Pede a fala sugerida, só com as seções `for_customer` | sim | não |
-| `answer_question` | Passo com autonomia limitada: o LLM decide se lê os pagamentos recentes da cliente antes de redigir a fala, com no máximo três leituras | sim | não (só leitura) |
-| `check_reply` | Barra a fala que cite um termo da suspeita ou um dado do gerente, e põe no lugar uma fala segura montada em código | não | não |
+| `fetch_guidance` | Nas intenções conhecidas, faz a consulta fixa da intenção à base de conhecimento (`search_guidance`) | não | não (só leitura) |
+| `draft_reply` | Pede a fala sugerida, só com as seções `for_customer`, incluindo os trechos da base, e separa as citações do texto | sim | não |
+| `answer_question` | Passo com autonomia limitada: o LLM decide se lê os pagamentos recentes da cliente ou busca na base antes de redigir a fala, com no máximo três leituras | sim | não (só leitura) |
+| `check_reply` | Barra a fala que cite um termo da suspeita, um dado do gerente ou um trecho que não veio de um `for_customer` desta rodada, e põe no lugar uma fala segura montada em código | não | não |
 | `third_party_reply` | Resposta fixa sobre o terceiro, sem citar o destino | não | não |
 | `ask_rephrase` | Pede ao gerente para reformular | não | não |
 | `propose_cancel` | Se a transação ainda está retida, propõe o cancelamento e dá a orientação de segurança | não | não |
@@ -61,7 +63,9 @@ Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkp
 - **Uma ação, um efeito.** A chave de idempotência nasce com a proposta, antes da pausa. Retomar depois de uma queda repete a mesma chave, e o servidor não executa duas vezes.
 - **Aprovação velha não executa.** Uma rodada nova zera a proposta pendente. O CLI pergunta a aprovação pendente antes de qualquer fala, e bloqueia rodadas novas enquanto uma ação aprovada não tiver resposta do banco.
 - **O LLM só vê o que pode ser dito à cliente**, e a fala dele passa pelo verificador antes de chegar ao gerente.
-- **O passo com autonomia só lê, e só da cliente do caso.** A única tool que o modelo vê é a leitura dos pagamentos recentes. O id da cliente fica no código, o resultado volta só com as seções `for_customer` e o verificador confere a fala contra as seções do gerente de tudo o que foi lido. As tools com efeito nunca ficam ao alcance do modelo.
+- **O passo com autonomia só lê, e só da cliente do caso.** O modelo vê duas tools: a leitura dos pagamentos recentes e a busca na base de conhecimento. O id da cliente fica no código, os resultados voltam só com as seções `for_customer` e o verificador confere a fala contra as seções do gerente de tudo o que foi lido. As tools com efeito nunca ficam ao alcance do modelo.
+- **Toda citação é conferida em código.** A fala cita o id de cada trecho da base que usa. O verificador aceita só ids de trechos `for_customer` recuperados na mesma rodada: um trecho do gerente, um id inventado ou um id de uma rodada anterior reprovam a fala, como um vazamento. Os marcadores saem do texto, porque a fala é dita em voz alta, e as fontes aparecem ao gerente abaixo dela.
+- **O conhecimento do gerente vai para o briefing, não para a fala.** Os trechos `for_manager` nunca entram no prompt. O CLI os mostra ao gerente depois da fala, separados dos trechos que podem ser ditos à cliente.
 - **Uma mudança na transação aparece em código.** Se o antifraude liberar a transação no meio do atendimento, a rodada seguinte traz um aviso fixo ao gerente, com ou sem LLM. O prompt da fala separa a situação de agora da conversa do app, que é anterior.
 - **Sem LLM, o atendimento segue.** Cada etapa de LLM tem um aviso fixo para quando o modelo não responde.
 

@@ -206,7 +206,7 @@ Exemplo:
 }
 ```
 
-**Uso no agente.** A fala sugerida só usa trechos de `for_customer` e cita o `id` de cada um. O verificador confere que cada id citado veio de um `for_customer` recuperado neste atendimento. Os trechos de `for_manager` vão para o briefing.
+**Uso no agente.** A fala sugerida só usa trechos de `for_customer` e cita o `id` de cada um. O verificador confere que cada id citado veio de um `for_customer` recuperado na mesma rodada do atendimento. Os trechos de `for_manager` vão para o briefing.
 
 ## Tools com efeito
 

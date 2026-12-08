@@ -2,7 +2,7 @@ import pytest
 
 from assistant import nodes
 from assistant.contract import Customer, Handoff, Payment
-from assistant.verify import LEAK_TERMS, find_leaks, normalize
+from assistant.verify import LEAK_TERMS, find_bad_citations, find_leaks, normalize, split_citations
 from tests.fake_server import CUSTOMER, HANDOFF, HELD_PAYMENT, RELEASED_PAYMENT
 
 HANDOFF_M = Handoff.model_validate(HANDOFF)
@@ -96,3 +96,32 @@ def test_safe_reply_states_the_payment_facts() -> None:
     assert "Reformas Silva" in text
     assert "em análise" in text
     assert "08/12/2026 09:36" in text
+
+
+@pytest.mark.parametrize(
+    ("raw", "text", "cited"),
+    [
+        ("Termina em até 72 horas [gdn_prz01].", "Termina em até 72 horas.", ("gdn_prz01",)),
+        ("Termina em até 72 horas. [gdn_prz01]", "Termina em até 72 horas.", ("gdn_prz01",)),
+        ("Pode pedir [gdn_med01, gdn_med02] e [gdn_med01].", "Pode pedir e.", ("gdn_med01", "gdn_med02")),
+        ("Sem citação.", "Sem citação.", ()),
+        # Colchetes que não são citação ficam no texto.
+        ("Valor [estimado].", "Valor [estimado].", ()),
+    ],
+)
+def test_split_citations(raw: str, text: str, cited: tuple[str, ...]) -> None:
+    assert split_citations(raw) == (text, cited)
+
+
+def test_a_citation_must_be_a_retrieved_customer_passage() -> None:
+    allowed = {"gdn_prz01"}
+
+    assert find_bad_citations("Fala.", ("gdn_prz01",), allowed) == ()
+    assert find_bad_citations("Fala.", ("gdn_prz02",), allowed) == ("citação fora dos trechos da cliente: gdn_prz02",)
+
+
+def test_an_id_left_in_the_text_is_refused() -> None:
+    # Um marcador malformado deixaria o id na fala, para ser lido à cliente.
+    assert find_bad_citations("Termina em 72 horas [gdn_prz01.", (), {"gdn_prz01"}) == (
+        "id de trecho no texto da fala",
+    )

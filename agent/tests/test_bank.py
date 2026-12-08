@@ -61,6 +61,27 @@ async def test_recent_payments_sends_limit_only_when_given(bank: BankClient, dat
 
 
 @pytest.mark.anyio
+async def test_guidance_splits_passages_by_audience(bank: BankClient, data: FakeData) -> None:
+    guidance = await bank.search_guidance("prazo da análise")
+
+    assert guidance.found
+    assert isinstance(guidance.for_customer, ForCustomer)
+    assert isinstance(guidance.for_manager, ForManager)
+    assert [p.id for p in guidance.for_customer.passages] == ["gdn_prz01"]
+    assert [(p.id, p.rank) for p in guidance.for_manager.passages] == [("gdn_prz02", 2)]
+    assert data.calls[-1] == ("search_guidance", {"query": "prazo da análise", "limit": 5})
+
+
+@pytest.mark.anyio
+async def test_guidance_without_passages_is_a_result(bank: BankClient) -> None:
+    guidance = await bank.search_guidance("segunda via do cartão")
+
+    assert not guidance.found
+    assert guidance.for_customer.passages == ()
+    assert guidance.for_manager.passages == ()
+
+
+@pytest.mark.anyio
 async def test_not_found_is_its_own_error(bank: BankClient) -> None:
     with pytest.raises(NotFoundError):
         await bank.get_handoff("case_99")

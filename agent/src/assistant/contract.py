@@ -16,6 +16,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, Strict, String
 type CaseID = Annotated[str, StringConstraints(pattern=r"^case_[A-Za-z0-9]{1,32}$")]
 type CustomerID = Annotated[str, StringConstraints(pattern=r"^cus_[A-Za-z0-9]{1,32}$")]
 type PaymentID = Annotated[str, StringConstraints(pattern=r"^pay_[A-Za-z0-9]{1,32}$")]
+type PassageID = Annotated[str, StringConstraints(pattern=r"^gdn_[A-Za-z0-9]{1,32}$")]
 # Strict: um valor em centavos que chegue como texto ou fração é erro de
 # contrato, não algo a converter em silêncio.
 type Cents = Annotated[int, Strict(), Field(ge=0)]
@@ -23,6 +24,9 @@ type PaymentStatus = Literal["held", "released", "cancelled", "returned"]
 type CaseResolution = Literal["payment_kept", "payment_cancelled", "no_decision"]
 # Notas do gerente: audiência gerente, limite do schema do servidor.
 type CaseNotes = Annotated[str, StringConstraints(min_length=1, max_length=2000)]
+# Limites do schema de search_guidance no servidor.
+type GuidanceQuery = Annotated[str, StringConstraints(min_length=3, max_length=300)]
+type GuidanceLimit = Annotated[int, Field(ge=1, le=8)]
 
 
 class _Model(BaseModel):
@@ -121,3 +125,26 @@ class RecordResult(_Model):
 
     outcome: Literal["recorded", "case_closed"]
     replayed: bool
+
+
+class Passage(_Model):
+    id: PassageID
+    title: str
+    text: str
+    rank: Annotated[int, Strict(), Field(ge=1)]
+
+
+class GuidanceForCustomer(ForCustomer):
+    passages: tuple[Passage, ...]
+
+
+class GuidanceForManager(ForManager):
+    passages: tuple[Passage, ...]
+
+
+class Guidance(_Model):
+    """Saída de search_guidance. Sem trecho relevante, found é False e as listas vêm vazias."""
+
+    found: bool
+    for_customer: GuidanceForCustomer
+    for_manager: GuidanceForManager

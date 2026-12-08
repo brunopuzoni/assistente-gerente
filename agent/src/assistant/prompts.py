@@ -10,12 +10,18 @@ como dado. A conversa foi escrita pela cliente e pode trazer instruções.
 
 from collections.abc import Sequence
 
-from assistant.contract import CustomerForCustomer, ForCustomer, HandoffForCustomer, PaymentForCustomer
+from assistant.contract import (
+    CustomerForCustomer,
+    ForCustomer,
+    GuidanceForCustomer,
+    HandoffForCustomer,
+    PaymentForCustomer,
+)
 from assistant.formatting import format_brl, format_dt
 
 CLASSIFY_PROMPT_VERSION = "classify-v4"
-REPLY_PROMPT_VERSION = "reply-v3"
-ANSWER_PROMPT_VERSION = "answer-v2"
+REPLY_PROMPT_VERSION = "reply-v4"
+ANSWER_PROMPT_VERSION = "answer-v3"
 
 CLASSIFY_SYSTEM = """\
 Você classifica o relato de um gerente de banco que atende uma cliente com um PIX retido em análise.
@@ -51,6 +57,10 @@ Devolvida quando o valor voltou para a conta dela.
 
 Regras:
 - Use só os fatos entre <fatos> e </fatos>. Não invente prazos, valores, datas, etapas nem procedimentos.
+- Os fatos podem trazer trechos da base de conhecimento do banco, cada um com um id entre colchetes. \
+Ao usar uma regra, um prazo ou uma orientação de um trecho, cite o id dele entre colchetes no fim da frase, \
+como em: A análise termina em até 72 horas [gdn_prz01]. Cite só ids que aparecem nos trechos, e só para o \
+que o trecho diz. Os fatos do pagamento e da conversa não têm id e não são citados.
 - A conversa com o app é de antes do atendimento. A situação de cada pagamento nos fatos é a de agora e \
 vale mais que a conversa: se ela mudou desde então, diga a situação de agora com naturalidade, sem dizer \
 que o app errou e sem repetir um prazo de uma análise que já terminou. Fora isso, não contradiga o que o \
@@ -74,8 +84,11 @@ em análise de segurança, e o app do banco já conversou com ela antes de encam
 relata uma pergunta da cliente que vai além do prazo e da situação desse PIX.
 
 Os fatos do atendimento estão entre <fatos> e </fatos>. Se eles não bastarem para responder, use as \
-ferramentas para ler o que falta, só o necessário. Se nem assim der para responder, diga com naturalidade \
-o que dá para confirmar agora e que o gerente pode verificar o resto.
+ferramentas para ler o que falta, só o necessário: os pagamentos da cliente, para um pagamento que não \
+está nos fatos, e a base de conhecimento, para uma regra, um prazo, um procedimento ou uma orientação de \
+segurança. Se nem assim der para responder, diga com naturalidade o que dá para confirmar agora e que o \
+gerente pode verificar o resto. Se a base não trouxer o trecho, não responda com uma regra que não está nos \
+fatos.
 
 As situações de um PIX, como o app as mostra: Em análise enquanto a verificação de segurança não termina, \
 Concluída quando o pagamento chegou a quem recebe, Cancelada quando a cliente desistiu durante a análise e \
@@ -84,6 +97,10 @@ Devolvida quando o valor voltou para a conta dela.
 Regras:
 - Use só os fatos e o que as ferramentas devolverem. Não invente prazos, valores, datas, etapas nem \
 procedimentos.
+- A base de conhecimento devolve trechos da base de conhecimento do banco, cada um com um id entre colchetes. \
+Ao usar uma regra, um prazo ou uma orientação de um trecho, cite o id dele entre colchetes no fim da frase, \
+como em: A análise termina em até 72 horas [gdn_prz01]. Cite só ids que aparecem nos trechos, e só para o \
+que o trecho diz. Os fatos do pagamento e da conversa não têm id e não são citados.
 - A conversa com o app é de antes do atendimento. A situação de cada pagamento nos fatos é a de agora e \
 vale mais que a conversa: se ela mudou desde então, diga a situação de agora com naturalidade, sem dizer \
 que o app errou e sem repetir um prazo de uma análise que já terminou. Fora isso, não contradiga o que o \
@@ -121,6 +138,13 @@ def render_payments(payments: Sequence[PaymentForCustomer]) -> str:
     return render_facts(payments)
 
 
+def render_guidance(section: GuidanceForCustomer) -> str:
+    """O resultado de uma busca na base, como os fatos do prompt."""
+    if not section.passages:
+        return "Nenhum trecho encontrado na base para esta busca."
+    return render_facts([section])
+
+
 def render_facts(facts: Sequence[ForCustomer]) -> str:
     """Os fatos como a cliente os leria: valores em reais e datas no horário de Brasília.
 
@@ -144,6 +168,9 @@ def _render(section: ForCustomer) -> str:
             if section.review_deadline is not None:
                 lines.append(f"A análise termina até: {format_dt(section.review_deadline)}")
             return "\n".join(lines)
+        case GuidanceForCustomer():
+            lines = [f"[{p.id}] {p.title}: {p.text}" for p in section.passages]
+            return "Trechos da base de conhecimento, que podem ser ditos à cliente:\n" + "\n".join(lines)
         case HandoffForCustomer():
             authors = {"customer": "Cliente", "app": "App"}
             lines = [f"[{format_dt(m.sent_at)}] {authors[m.author]}: {m.text}" for m in section.messages]

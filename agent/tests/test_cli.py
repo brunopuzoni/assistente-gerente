@@ -70,6 +70,21 @@ async def test_opening_shows_the_facts_and_a_question_gets_a_reply(graph: CaseGr
 
 
 @pytest.mark.anyio
+async def test_a_reply_shows_its_sources_and_the_briefing(
+    graph: CaseGraph, deps: Deps, model: FakeLanguageModel
+) -> None:
+    model.reply = "A análise termina em até 72 horas [gdn_prz01]."
+
+    terminal = await talk(graph, deps, "Quando o dinheiro cai?", "/sair")
+
+    assert "  A análise termina em até 72 horas.\n" in terminal.output
+    assert "  Fontes: gdn_prz01 (Prazo da análise de segurança)" in terminal.output
+    customer_block, manager_block = terminal.output.split("Da base de conhecimento:")[1].split("Só para o gerente:")
+    assert "[gdn_prz01] Prazo da análise de segurança" in customer_block
+    assert "[gdn_prz02] O gerente não antecipa a análise: O gerente não tem como" in manager_block
+
+
+@pytest.mark.anyio
 async def test_facts_reread_the_payment_released_during_the_session(
     graph: CaseGraph, deps: Deps, data: FakeData
 ) -> None:
