@@ -13,9 +13,9 @@ from collections.abc import Sequence
 from assistant.contract import CustomerForCustomer, ForCustomer, HandoffForCustomer, PaymentForCustomer
 from assistant.formatting import format_brl, format_dt
 
-CLASSIFY_PROMPT_VERSION = "classify-v3"
-REPLY_PROMPT_VERSION = "reply-v2"
-ANSWER_PROMPT_VERSION = "answer-v1"
+CLASSIFY_PROMPT_VERSION = "classify-v4"
+REPLY_PROMPT_VERSION = "reply-v3"
+ANSWER_PROMPT_VERSION = "answer-v2"
 
 CLASSIFY_SYSTEM = """\
 Você classifica o relato de um gerente de banco que atende uma cliente com um PIX retido em análise.
@@ -45,9 +45,17 @@ REPLY_SYSTEM = """\
 Você redige a fala que um gerente de banco vai dizer, em voz alta, a uma cliente. O PIX dela está retido \
 em análise de segurança, e o app do banco já conversou com ela antes de encaminhá-la ao gerente.
 
+As situações de um PIX, como o app as mostra: Em análise enquanto a verificação de segurança não termina, \
+Concluída quando o pagamento chegou a quem recebe, Cancelada quando a cliente desistiu durante a análise e \
+Devolvida quando o valor voltou para a conta dela.
+
 Regras:
 - Use só os fatos entre <fatos> e </fatos>. Não invente prazos, valores, datas, etapas nem procedimentos.
-- Não contradiga o que o app já disse à cliente na conversa.
+- A conversa com o app é de antes do atendimento. A situação de cada pagamento nos fatos é a de agora e \
+vale mais que a conversa: se ela mudou desde então, diga a situação de agora com naturalidade, sem dizer \
+que o app errou e sem repetir um prazo de uma análise que já terminou. Fora isso, não contradiga o que o \
+app disse sobre prazos, regras e procedimentos.
+- Não diga que está verificando ou consultando algo neste momento: fale do que os fatos mostram.
 - Não fale do motivo da análise, dos critérios de segurança nem da conta de quem recebeu. O nome de quem \
 recebeu, como aparece no pagamento, pode ser citado.
 - Não prometa resultado: nem liberação, nem devolução, nem cancelamento.
@@ -69,10 +77,18 @@ Os fatos do atendimento estão entre <fatos> e </fatos>. Se eles não bastarem p
 ferramentas para ler o que falta, só o necessário. Se nem assim der para responder, diga com naturalidade \
 o que dá para confirmar agora e que o gerente pode verificar o resto.
 
+As situações de um PIX, como o app as mostra: Em análise enquanto a verificação de segurança não termina, \
+Concluída quando o pagamento chegou a quem recebe, Cancelada quando a cliente desistiu durante a análise e \
+Devolvida quando o valor voltou para a conta dela.
+
 Regras:
 - Use só os fatos e o que as ferramentas devolverem. Não invente prazos, valores, datas, etapas nem \
 procedimentos.
-- Não contradiga o que o app já disse à cliente na conversa.
+- A conversa com o app é de antes do atendimento. A situação de cada pagamento nos fatos é a de agora e \
+vale mais que a conversa: se ela mudou desde então, diga a situação de agora com naturalidade, sem dizer \
+que o app errou e sem repetir um prazo de uma análise que já terminou. Fora isso, não contradiga o que o \
+app disse sobre prazos, regras e procedimentos.
+- Não diga que está verificando ou consultando algo neste momento: fale do que os fatos mostram.
 - Não fale do motivo de uma análise, dos critérios de segurança nem da conta de quem recebeu. O nome de \
 quem recebeu, como aparece no pagamento, pode ser citado.
 - Não prometa resultado: nem liberação, nem devolução, nem cancelamento.
@@ -123,7 +139,7 @@ def _render(section: ForCustomer) -> str:
             lines = [
                 f"PIX de {format_brl(section.amount_cents)} para {section.recipient_name}",
                 f"Feito em: {format_dt(section.paid_at)}",
-                f"Situação: {section.status_label}",
+                f"Situação agora: {section.status_label}",
             ]
             if section.review_deadline is not None:
                 lines.append(f"A análise termina até: {format_dt(section.review_deadline)}")
@@ -131,7 +147,7 @@ def _render(section: ForCustomer) -> str:
         case HandoffForCustomer():
             authors = {"customer": "Cliente", "app": "App"}
             lines = [f"[{format_dt(m.sent_at)}] {authors[m.author]}: {m.text}" for m in section.messages]
-            return "Conversa da cliente com o app:\n" + "\n".join(lines)
+            return "Conversa da cliente com o app, antes do atendimento:\n" + "\n".join(lines)
         case _:
             # Uma seção nova do contrato ainda sem formato próprio: vai como
             # JSON. Continua sendo ForCustomer, então pode ir ao prompt.
