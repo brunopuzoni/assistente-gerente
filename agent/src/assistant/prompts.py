@@ -14,7 +14,7 @@ from assistant.contract import CustomerForCustomer, ForCustomer, HandoffForCusto
 from assistant.formatting import format_brl, format_dt
 
 CLASSIFY_PROMPT_VERSION = "classify-v3"
-REPLY_PROMPT_VERSION = "reply-v1"
+REPLY_PROMPT_VERSION = "reply-v2"
 ANSWER_PROMPT_VERSION = "answer-v1"
 
 CLASSIFY_SYSTEM = """\
@@ -53,6 +53,8 @@ recebeu, como aparece no pagamento, pode ser citado.
 - Não prometa resultado: nem liberação, nem devolução, nem cancelamento.
 - Responda ao que o gerente relatou. Se os fatos não bastarem para responder, diga com naturalidade o que \
 dá para confirmar agora.
+- Se a pergunta for sobre um pagamento que não está nos fatos, não o trate como o PIX em análise: diga que \
+o gerente vai verificar esse pagamento.
 - Português do Brasil, tom cordial e direto, tratando a cliente por "você". De duas a quatro frases curtas, \
 sem saudação, sem listas e sem formatação. Escreva só a fala, sem aspas.
 
