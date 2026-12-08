@@ -235,7 +235,9 @@ async def read_line(prompt: str) -> str | None:
     """Lê uma linha do terminal sem travar o loop de eventos.
 
     Uma thread daemon, e não asyncio.to_thread: com Ctrl-C, o asyncio.run
-    esperaria a thread do executor, presa no input(), até o gerente apertar Enter.
+    esperaria a thread do executor, presa na leitura, até o gerente apertar Enter.
+    E sys.stdin.readline(), e não input(): num terminal, o Python trava ao
+    encerrar se uma thread daemon ainda está parada num input().
     """
     loop = asyncio.get_running_loop()
     future: asyncio.Future[str | None] = loop.create_future()
@@ -245,11 +247,12 @@ async def read_line(prompt: str) -> str | None:
             future.set_result(line)
 
     def read() -> None:
-        try:
-            line: str | None = input(prompt)
-        except EOFError:
-            line = None
+        raw = sys.stdin.readline()
+        # Fim da entrada (Ctrl-D ou pipe fechado) chega como texto vazio.
+        line = raw.removesuffix("\n") if raw else None
         loop.call_soon_threadsafe(deliver, line)
+
+    print(prompt, end="", flush=True)
 
     threading.Thread(target=read, daemon=True).start()
     return await future
