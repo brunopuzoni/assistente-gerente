@@ -8,7 +8,7 @@ import argparse
 import asyncio
 import sys
 import threading
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from importlib.metadata import version
 from typing import Any
@@ -22,7 +22,17 @@ from assistant import telemetry
 from assistant.bank import BankClient, BankError
 from assistant.claude import ClaudeLLM
 from assistant.config import ConfigError, Settings
-from assistant.contract import CancelResult, CaseID, CaseResolution, Customer, Handoff, Payment, RecordResult
+from assistant.contract import (
+    CancelResult,
+    CaseID,
+    CaseResolution,
+    Customer,
+    Guidance,
+    Handoff,
+    Passage,
+    Payment,
+    RecordResult,
+)
 from assistant.formatting import format_brl, format_dt
 from assistant.graph import CaseGraph, build_graph, round_input, sqlite_checkpointer, thread_config
 from assistant.llm import NoLanguageModel
@@ -84,19 +94,51 @@ def format_facts(handoff: Handoff, customer: Customer, payment: Payment) -> str:
 
 
 def format_round(state: CaseState) -> str:
-    """O resultado de uma rodada: a fala sugerida e o aviso ao gerente."""
+    """O resultado de uma rodada: a fala sugerida, as fontes, o aviso e o briefing."""
     lines: list[str] = []
     status_change = state.get("status_change")
     if status_change:
         lines.append(f"Atenção: {status_change}")
+    guidance = state.get("guidance", ())
     reply = state.get("reply")
     if reply is not None:
         source = "texto fixo" if reply.source == "fixed" else "assistente"
         lines += [f"Fala sugerida ({source}):", f"  {reply.text}"]
+        if reply.citations:
+            # Só chega aqui citação que o verificador aceitou: todas estão
+            # entre os trechos da cliente desta rodada.
+            titles = {p.id: p.title for p in _passages(g.for_customer.passages for g in guidance)}
+            lines.append("  Fontes: " + "; ".join(f"{c} ({titles[c]})" for c in reply.citations))
     notice = state.get("notice")
     if notice:
         lines.append(f"Aviso: {notice}")
+    lines += format_guidance(guidance)
     return "\n".join(lines)
+
+
+def format_guidance(guidance: Sequence[Guidance]) -> list[str]:
+    """O que a base trouxe na rodada, separado pela audiência que pode ouvir."""
+    for_customer = _passages(g.for_customer.passages for g in guidance)
+    for_manager = _passages(g.for_manager.passages for g in guidance)
+    if not for_customer and not for_manager:
+        return []
+    lines = ["", "Da base de conhecimento:"]
+    if for_customer:
+        lines.append("  Pode ser dito à cliente:")
+        lines += [f"    [{p.id}] {p.title}" for p in for_customer]
+    if for_manager:
+        lines.append("  Só para o gerente:")
+        lines += [f"    [{p.id}] {p.title}: {p.text}" for p in for_manager]
+    return lines
+
+
+def _passages(sections: Iterable[Sequence[Passage]]) -> list[Passage]:
+    """Os trechos na ordem em que vieram, sem repetir o que duas buscas trouxeram."""
+    seen: dict[str, Passage] = {}
+    for passages in sections:
+        for p in passages:
+            seen.setdefault(p.id, p)
+    return list(seen.values())
 
 
 def format_proposal(proposal: Proposal, payment: Payment) -> str:
