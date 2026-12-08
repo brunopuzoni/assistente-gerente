@@ -49,6 +49,8 @@ make agent-run                    # abre o caso case_01 no agente
 make db-release                   # simula o antifraude liberando o PIX retido
 ```
 
+O agente é uma conversa no terminal: cada frase digitada é o que a cliente perguntou ou pediu, e `/ajuda` lista os comandos. Uma ação com efeito só roda depois de o gerente digitar `sim`. Cada atendimento fica salvo em `.dev/atendimentos.sqlite` (ou em `AGENT_STATE_DB`): sair e abrir o mesmo caso continua de onde parou. O agente se recusa a subir com o tracing do LangSmith ligado (`LANGSMITH_TRACING` ou `LANGCHAIN_TRACING_V2`), que enviaria os dados do atendimento para fora.
+
 O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 30 minutos e é emitido pelo `devtoken`, um emissor **só para desenvolvimento** que faz o papel do provedor de identidade ([ADR 0003](docs/adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)).
 
 A CI roda em todo PR três jobs: o servidor (`make mcp-lint` e `make mcp-test`), o agente (`make agent-lint` e `make agent-test`) e o e2e (`make agent-e2e`), que sobe o servidor Go com o seed e roda o agente contra ele.

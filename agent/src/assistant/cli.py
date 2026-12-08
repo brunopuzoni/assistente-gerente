@@ -1,21 +1,52 @@
-"""Linha de comando: abre um atendimento pelo case_id e mostra os fatos do caso."""
+"""Linha de comando do gerente: abre um atendimento pelo case_id e conduz a conversa.
+
+Cada linha digitada é uma rodada do grafo. Uma ação com efeito pausa o grafo,
+e o CLI só segue depois que o gerente aprova ou descarta.
+"""
 
 import argparse
 import asyncio
 import sys
+import threading
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+from langchain_core.runnables import RunnableConfig
+from langgraph.types import Command
+from pydantic import ValidationError
 
 from assistant.bank import BankClient, BankError
 from assistant.config import ConfigError, Settings
-from assistant.contract import Customer, Handoff, Payment
+from assistant.contract import CancelResult, CaseID, CaseResolution, Customer, Handoff, Payment, RecordResult
 from assistant.formatting import format_brl, format_dt
+from assistant.graph import CaseGraph, build_graph, round_input, sqlite_checkpointer, thread_config
+from assistant.llm import NoLanguageModel
+from assistant.nodes import Deps
+from assistant.state import CancelProposal, CaseState, CloseRequest, Proposal, RecordProposal
 
+RESOLUTIONS: dict[str, tuple[CaseResolution, str]] = {
+    "1": ("payment_kept", "pagamento mantido"),
+    "2": ("payment_cancelled", "pagamento cancelado"),
+    "3": ("no_decision", "sem decisão"),
+}
+RESOLUTION_LABELS = dict(RESOLUTIONS.values())
 
-async def load_case(bank: BankClient, case_id: str) -> tuple[Handoff, Customer, Payment]:
-    """Busca o caso e, pelos ids dele, a cliente e a transação."""
-    handoff = await bank.get_handoff(case_id)
-    customer = await bank.get_customer(handoff.for_manager.customer_id)
-    payment = await bank.get_payment(handoff.for_manager.payment_id)
-    return handoff, customer, payment
+HELP = """Digite o que a cliente perguntou ou pediu, numa frase. Comandos:
+  /fatos     mostra de novo os fatos do atendimento
+  /encerrar  registra o desfecho e encerra o caso
+  /retomar   repete uma ação aprovada que não terminou
+  /ajuda     mostra esta ajuda
+  /sair      sai sem encerrar (o atendimento fica salvo)"""
+
+STALLED_NOTICE = (
+    "Há uma ação aprovada sem confirmação do banco. Digite /retomar para tentar de novo: "
+    "ela repete a mesma chave, e o banco não executa duas vezes."
+)
+
+# None é o fim da entrada (Ctrl-D).
+type Ask = Callable[[str], Awaitable[str | None]]
+type Show = Callable[[str], None]
 
 
 def format_facts(handoff: Handoff, customer: Customer, payment: Payment) -> str:
@@ -46,9 +77,190 @@ def format_facts(handoff: Handoff, customer: Customer, payment: Payment) -> str:
     return "\n".join(lines)
 
 
-async def run(case_id: str, settings: Settings) -> str:
-    async with BankClient.connect(settings) as bank:
-        return format_facts(*await load_case(bank, case_id))
+def format_round(state: CaseState) -> str:
+    """O resultado de uma rodada: a fala sugerida e o aviso ao gerente."""
+    lines: list[str] = []
+    reply = state.get("reply")
+    if reply is not None:
+        source = "texto fixo" if reply.source == "fixed" else "assistente"
+        lines += [f"Fala sugerida ({source}):", f"  {reply.text}"]
+    notice = state.get("notice")
+    if notice:
+        lines.append(f"Aviso: {notice}")
+    return "\n".join(lines)
+
+
+def format_proposal(proposal: Proposal, payment: Payment) -> str:
+    match proposal:
+        case CancelProposal():
+            p = payment.for_customer
+            return f"Proposta: cancelar o PIX de {format_brl(p.amount_cents)} para {p.recipient_name}."
+        case RecordProposal():
+            label = RESOLUTION_LABELS[proposal.resolution]
+            return f"Proposta: encerrar o atendimento com o desfecho {label}.\n  Notas: {proposal.notes}"
+
+
+def closes_case(state: CaseState) -> bool:
+    match state.get("result"):
+        case RecordResult(outcome="recorded" | "case_closed") | CancelResult(outcome="case_closed"):
+            return True
+    return False
+
+
+@dataclass
+class Session:
+    graph: CaseGraph
+    deps: Deps
+    case_id: CaseID
+    ask: Ask
+    show: Show
+
+    async def run(self) -> None:
+        """Abre o atendimento, ou retoma de onde parou, e conversa até /sair."""
+        if await self._resume_pending():
+            return
+        # A abertura não pega BankError: um caso que não existe encerra o CLI.
+        out = await self.graph.ainvoke(round_input(self.case_id), self._config, context=self.deps)
+        self.show(format_facts(out["handoff"], out["customer"], out["payment"]))
+        if out["handoff"].for_manager.status == "closed":
+            self.show("\nEste atendimento já está encerrado.")
+            return
+        self.show(f"\n{HELP}")
+        while (line := await self.ask("\n> ")) is not None:
+            text = line.strip()
+            if text == "/sair":
+                return
+            if text and await self._handle(text):
+                return
+
+    async def _handle(self, text: str) -> bool:
+        """Trata uma linha do gerente. Devolve True quando o caso foi encerrado."""
+        stalled = await self._stalled()
+        # Uma rodada nova descartaria a ação aprovada sem saber se ela rodou.
+        if stalled and text != "/retomar":
+            self.show(STALLED_NOTICE)
+            return False
+        match text:
+            case "/ajuda":
+                self.show(HELP)
+            case "/fatos":
+                # Uma rodada vazia relê a transação: o antifraude pode tê-la
+                # liberado depois da última fala, e o checkpoint mostraria a velha.
+                try:
+                    out = await self.graph.ainvoke(round_input(self.case_id), self._config, context=self.deps)
+                except BankError as err:
+                    self.show(f"erro: {err}")
+                    return False
+                self.show(format_facts(out["handoff"], out["customer"], out["payment"]))
+            case "/retomar":
+                if not stalled:
+                    self.show("Não há ação para retomar.")
+                    return False
+                return await self._step(None)
+            case "/encerrar":
+                close = await self._ask_close()
+                if close is not None:
+                    return await self._step(round_input(self.case_id, close=close))
+            case _ if text.startswith("/"):
+                self.show("Comando desconhecido. Digite /ajuda.")
+            case _:
+                return await self._step(round_input(self.case_id, utterance=text))
+        return False
+
+    async def _resume_pending(self) -> bool:
+        """Um atendimento interrompido volta para a pergunta em aberto, antes de qualquer fala."""
+        snapshot = await self.graph.aget_state(self._config)
+        if snapshot.interrupts:
+            self.show("Este atendimento tem uma ação esperando a sua aprovação.")
+            return await self._step(None)
+        if snapshot.next:
+            self.show(STALLED_NOTICE)
+        return False
+
+    async def _step(self, graph_input: CaseState | None) -> bool:
+        """Roda o grafo e, a cada pausa, pede a aprovação e retoma.
+
+        Sem entrada, o LangGraph continua do ponto em que parou: a pergunta
+        de aprovação pendente ou a ação que caiu no meio.
+        """
+        pending: CaseState | Command[bool] | None = graph_input
+        while True:
+            try:
+                # Any: o ainvoke tipa a saída como dict solto; ela é um CaseState mais o __interrupt__.
+                out: Any = await self.graph.ainvoke(pending, self._config, context=self.deps)
+            except BankError as err:
+                self.show(f"erro: {err}")
+                if await self._stalled():
+                    self.show(STALLED_NOTICE)
+                return False
+            if summary := format_round(out):
+                self.show(summary)
+            interrupts = out.get("__interrupt__")
+            if not interrupts:
+                if closes_case(out):
+                    self.show("Atendimento encerrado.")
+                    return True
+                return False
+            self.show(format_proposal(interrupts[0].value, out["payment"]))
+            answer = await self.ask("Aprovar? Digite sim para executar; qualquer outra resposta descarta: ")
+            # Sempre True ou False: o LangGraph falha ao retomar com None.
+            pending = Command(resume=(answer or "").strip().lower() in ("s", "sim"))
+
+    async def _ask_close(self) -> CloseRequest | None:
+        options = "  ".join(f"{key}) {label}" for key, (_, label) in RESOLUTIONS.items())
+        choice = await self.ask(f"Desfecho? {options}: ")
+        resolution = RESOLUTIONS.get((choice or "").strip())
+        if resolution is None:
+            self.show("Desfecho inválido. Nada foi registrado.")
+            return None
+        notes = await self.ask("Notas do atendimento: ")
+        try:
+            return CloseRequest(resolution=resolution[0], notes=(notes or "").strip())
+        except ValidationError:
+            self.show("As notas precisam ter de 1 a 2000 caracteres. Nada foi registrado.")
+            return None
+
+    async def _stalled(self) -> bool:
+        """O grafo parou no meio de um passo, sem pausa para aprovação: a ação caiu."""
+        snapshot = await self.graph.aget_state(self._config)
+        return bool(snapshot.next) and not snapshot.interrupts
+
+    @property
+    def _config(self) -> RunnableConfig:
+        return thread_config(self.case_id)
+
+
+async def read_line(prompt: str) -> str | None:
+    """Lê uma linha do terminal sem travar o loop de eventos.
+
+    Uma thread daemon, e não asyncio.to_thread: com Ctrl-C, o asyncio.run
+    esperaria a thread do executor, presa no input(), até o gerente apertar Enter.
+    """
+    loop = asyncio.get_running_loop()
+    future: asyncio.Future[str | None] = loop.create_future()
+
+    def deliver(line: str | None) -> None:
+        if not future.done():
+            future.set_result(line)
+
+    def read() -> None:
+        try:
+            line: str | None = input(prompt)
+        except EOFError:
+            line = None
+        loop.call_soon_threadsafe(deliver, line)
+
+    threading.Thread(target=read, daemon=True).start()
+    return await future
+
+
+async def serve(case_id: CaseID, settings: Settings, ask: Ask = read_line, show: Show = print) -> None:
+    settings.state_db.parent.mkdir(parents=True, exist_ok=True)
+    async with BankClient.connect(settings) as bank, sqlite_checkpointer(settings.state_db) as checkpointer:
+        # Sem modelo por enquanto: as etapas de LLM avisam que estão indisponíveis.
+        llm = NoLanguageModel()
+        deps = Deps(bank=bank, classifier=llm, model=llm)
+        await Session(build_graph(checkpointer), deps, case_id, ask, show).run()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -57,10 +269,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         settings = Settings.from_env()
-        print(asyncio.run(run(args.case_id, settings)))
+        asyncio.run(serve(args.case_id, settings))
     except (ConfigError, BankError) as err:
         print(f"erro: {err}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("\nAtendimento salvo. Abra de novo com o mesmo case_id para continuar.", file=sys.stderr)
+        return 130
     return 0
 
 

@@ -9,8 +9,8 @@ from langgraph.types import Command
 from mcp import Client
 
 from assistant import nodes
-from assistant.bank import BankClient, UnavailableError
-from assistant.contract import CancelResult, CaseID, PaymentID
+from assistant.bank import UnavailableError
+from assistant.contract import CancelResult
 from assistant.graph import (
     INTENT_ROUTES,
     CaseGraph,
@@ -26,7 +26,7 @@ from assistant.graph import (
 from assistant.nodes import REJECTED_NOTICE, REPHRASE_NOTICE, Deps
 from assistant.state import CancelProposal, CloseRequest, RecordProposal, checkpoint_serializer
 from tests.fake_server import FakeData, build_server
-from tests.fakes import FakeClassifier, FakeLanguageModel
+from tests.fakes import FakeClassifier, FakeLanguageModel, LostResponseBank
 
 CASE = "case_01"
 CONFIG = thread_config(CASE)
@@ -175,21 +175,6 @@ async def test_released_while_waiting_for_approval(graph: CaseGraph, deps: Deps,
 
     assert out["result"].outcome == "not_held"
     assert "liberada" in out["notice"]
-
-
-class LostResponseBank(BankClient):
-    """O servidor cancela, mas a resposta se perde no caminho, uma vez."""
-
-    def __init__(self, client: Client) -> None:
-        super().__init__(client)
-        self.lost = False
-
-    async def cancel_held_payment(self, case_id: CaseID, payment_id: PaymentID, idempotency_key: UUID) -> CancelResult:
-        result = await super().cancel_held_payment(case_id, payment_id, idempotency_key)
-        if not self.lost:
-            self.lost = True
-            raise UnavailableError("conexão caiu")
-        return result
 
 
 @pytest.mark.anyio

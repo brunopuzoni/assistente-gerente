@@ -1,9 +1,13 @@
-"""Fakes das etapas de LLM: nenhum teste chama um modelo de verdade."""
+"""Fakes das etapas de LLM, para nenhum teste chamar um modelo de verdade, e falhas do banco."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from uuid import UUID
 
-from assistant.contract import ForCustomer
+from mcp import Client
+
+from assistant.bank import BankClient, UnavailableError
+from assistant.contract import CancelResult, CaseID, ForCustomer, PaymentID
 from assistant.llm import Intent, LLMUnavailableError
 
 
@@ -35,3 +39,18 @@ class FakeLanguageModel:
         if self.down:
             raise LLMUnavailableError("fake fora do ar")
         return self.reply
+
+
+class LostResponseBank(BankClient):
+    """O servidor cancela, mas a resposta se perde no caminho, uma vez."""
+
+    def __init__(self, client: Client) -> None:
+        super().__init__(client)
+        self.lost = False
+
+    async def cancel_held_payment(self, case_id: CaseID, payment_id: PaymentID, idempotency_key: UUID) -> CancelResult:
+        result = await super().cancel_held_payment(case_id, payment_id, idempotency_key)
+        if not self.lost:
+            self.lost = True
+            raise UnavailableError("conexão caiu")
+        return result

@@ -12,7 +12,6 @@ import pytest
 from pydantic import SecretStr
 
 from assistant.bank import PROTOCOL_VERSION, AuthError, BankClient, NotFoundError, ToolError
-from assistant.cli import load_case
 from assistant.config import Settings
 
 pytestmark = [
@@ -28,7 +27,9 @@ def settings(token_env: str) -> Settings:
 async def test_manager_reads_the_seed_case() -> None:
     async with BankClient.connect(settings("E2E_TOKEN_G001")) as bank:
         assert bank.protocol_version == PROTOCOL_VERSION
-        handoff, customer, payment = await load_case(bank, "case_01")
+        handoff = await bank.get_handoff("case_01")
+        customer = await bank.get_customer(handoff.for_manager.customer_id)
+        payment = await bank.get_payment(handoff.for_manager.payment_id)
         recent = await bank.list_recent_payments(customer.id)
 
     assert handoff.for_manager.status == "open"
