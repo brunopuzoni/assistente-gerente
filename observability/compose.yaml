@@ -1,0 +1,13 @@
+# Coletor OTLP, Prometheus, Tempo, Loki e Grafana num container, só para
+# desenvolvimento e demo (ADR 0010). Suba com make obs-up.
+services:
+  lgtm:
+    image: grafana/otel-lgtm:0.42.0
+    ports:
+      # Só na máquina local: o Grafana desta imagem não pede login.
+      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/assistente.yaml:ro
+      - ./grafana/dashboards:/otel-lgtm/assistente-dashboards:ro

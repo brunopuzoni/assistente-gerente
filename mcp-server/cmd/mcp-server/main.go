@@ -16,6 +16,7 @@ import (
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/auth"
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/clock"
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/store"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/telemetry"
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/tools"
 )
 
@@ -23,7 +24,7 @@ import (
 var version = "dev"
 
 func main() {
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	logger := slog.New(telemetry.LogHandler{Handler: slog.NewJSONHandler(os.Stderr, nil)})
 
 	if err := run(logger); err != nil {
 		logger.Error("servidor encerrado com erro", "err", err)
@@ -73,7 +74,22 @@ func run(logger *slog.Logger) error {
 	}
 	defer func() { _ = db.Close() }()
 
-	mcpServer, err := tools.NewServer(logger, store.New(db, clock.System{}), version)
+	tel, err := telemetry.Setup(ctx, os.Getenv, logger, tools.ServerName, version)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		// O ctx já foi cancelado pelo sinal: o envio do que ficou no buffer
+		// precisa de um prazo próprio.
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := tel.Shutdown(flushCtx); err != nil {
+			logger.Warn("telemetria não enviada por completo", "err", err)
+		}
+	}()
+
+	mcpServer, err := tools.NewServer(logger, store.New(db, clock.System{}), version,
+		tools.Observability{Tracers: tel.Tracers, Meters: tel.Meters})
 	if err != nil {
 		return err
 	}
@@ -90,7 +106,7 @@ func run(logger *slog.Logger) error {
 	// fique presa no envio quando ninguém mais lê o canal.
 	errc := make(chan error, 1)
 	go func() {
-		logger.Info("servidor iniciado", "addr", *addr, "version", version)
+		logger.Info("servidor iniciado", "addr", *addr, "version", version, "telemetry", telemetry.Enabled(os.Getenv))
 		errc <- srv.ListenAndServe()
 	}()
 

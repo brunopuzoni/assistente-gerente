@@ -38,7 +38,7 @@ type handoffForManager struct {
 }
 
 func (h handlers) getHandoff(ctx context.Context, req *mcp.CallToolRequest, in caseInput) (*mcp.CallToolResult, handoffOutput, error) {
-	sub, err := managerID(req)
+	sub, err := managerID(ctx, req)
 	if err != nil {
 		return nil, handoffOutput{}, err
 	}
@@ -76,7 +76,7 @@ type recordOutput struct {
 }
 
 func (h handlers) recordCase(ctx context.Context, req *mcp.CallToolRequest, in recordInput) (*mcp.CallToolResult, recordOutput, error) {
-	sub, err := managerID(req)
+	sub, err := managerID(ctx, req)
 	if err != nil {
 		return nil, recordOutput{}, err
 	}
@@ -84,6 +84,9 @@ func (h handlers) recordCase(ctx context.Context, req *mcp.CallToolRequest, in r
 		store.RecordRequest{CaseID: in.CaseID, Outcome: in.Outcome, Notes: string(in.Notes)}, in.IdempotencyKey)
 	if err != nil {
 		return nil, recordOutput{}, toolError(ctx, h.logger, "record_case", err)
+	}
+	if r.Outcome != domain.RecordDone {
+		setRefusal(ctx, string(r.Outcome))
 	}
 	return nil, recordOutput{Outcome: r.Outcome, Replayed: replayed}, nil
 }

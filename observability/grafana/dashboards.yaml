@@ -1,0 +1,10 @@
+# Dashboards do projeto, versionados em grafana/dashboards/ e carregados na subida.
+apiVersion: 1
+
+providers:
+  - name: "Assistente do gerente"
+    folder: "Assistente do gerente"
+    type: file
+    disableDeletion: true
+    options:
+      path: /otel-lgtm/assistente-dashboards

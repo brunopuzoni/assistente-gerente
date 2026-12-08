@@ -29,7 +29,7 @@ type customerForManager struct {
 }
 
 func (h handlers) getCustomer(ctx context.Context, req *mcp.CallToolRequest, in customerInput) (*mcp.CallToolResult, customerOutput, error) {
-	sub, err := managerID(req)
+	sub, err := managerID(ctx, req)
 	if err != nil {
 		return nil, customerOutput{}, err
 	}

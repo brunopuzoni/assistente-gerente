@@ -44,7 +44,7 @@ type recentPaymentsOutput struct {
 }
 
 func (h handlers) getPayment(ctx context.Context, req *mcp.CallToolRequest, in paymentInput) (*mcp.CallToolResult, paymentOutput, error) {
-	sub, err := managerID(req)
+	sub, err := managerID(ctx, req)
 	if err != nil {
 		return nil, paymentOutput{}, err
 	}
@@ -56,7 +56,7 @@ func (h handlers) getPayment(ctx context.Context, req *mcp.CallToolRequest, in p
 }
 
 func (h handlers) listRecentPayments(ctx context.Context, req *mcp.CallToolRequest, in recentPaymentsInput) (*mcp.CallToolResult, recentPaymentsOutput, error) {
-	sub, err := managerID(req)
+	sub, err := managerID(ctx, req)
 	if err != nil {
 		return nil, recentPaymentsOutput{}, err
 	}
@@ -112,7 +112,7 @@ type cancelOutput struct {
 }
 
 func (h handlers) cancelHeldPayment(ctx context.Context, req *mcp.CallToolRequest, in cancelInput) (*mcp.CallToolResult, cancelOutput, error) {
-	sub, err := managerID(req)
+	sub, err := managerID(ctx, req)
 	if err != nil {
 		return nil, cancelOutput{}, err
 	}
@@ -120,6 +120,9 @@ func (h handlers) cancelHeldPayment(ctx context.Context, req *mcp.CallToolReques
 		store.CancelRequest{CaseID: in.CaseID, PaymentID: in.PaymentID}, in.IdempotencyKey)
 	if err != nil {
 		return nil, cancelOutput{}, toolError(ctx, h.logger, "cancel_held_payment", err)
+	}
+	if r.Outcome != domain.CancelDone {
+		setRefusal(ctx, string(r.Outcome))
 	}
 	return nil, cancelOutput{Outcome: r.Outcome, CurrentStatus: r.CurrentStatus, Replayed: replayed}, nil
 }

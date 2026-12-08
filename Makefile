@@ -2,6 +2,15 @@
 
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
+# Variáveis locais (a chave da Anthropic, o coletor OTLP) ficam num .env fora
+# do git, e o .env.example lista quais. Uma variável já definida no shell ou na
+# linha de comando vence o .env, como nos carregadores de .env.
+ifneq (,$(wildcard .env))
+DOTENV_VARS := $(shell sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p' .env)
+$(foreach v,$(DOTENV_VARS),$(if $(filter environment command,$(firstword $(origin $(v)))),,$(eval $(v) := $(shell sed -n 's/^$(v)=//p' .env | head -n 1))))
+export $(DOTENV_VARS)
+endif
+
 # Chaves e token de desenvolvimento ficam fora do git, em .dev/.
 DEV_DIR := $(CURDIR)/.dev
 MCP_JWT_PUBLIC_KEY ?= $(DEV_DIR)/jwt.pub
@@ -15,7 +24,7 @@ SUB ?= G001
 CASE ?= case_01
 PAY ?= pay_01
 
-.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset db-release
+.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset db-release obs-up obs-down
 
 help: ## Lista os alvos
 	@grep -E '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-11s %s\n", $$1, $$2}'
@@ -55,3 +64,9 @@ db-reset: ## Apaga e recria o banco de desenvolvimento com o caso da demo (MCP_D
 
 db-release: ## Simula o antifraude liberando a transação PAY=pay_01 (MCP_DB)
 	cd mcp-server && go run ./cmd/devdb release $(PAY)
+
+obs-up: ## Sobe o Grafana com Prometheus e Tempo (http://localhost:3000) e o coletor OTLP na porta 4318
+	docker compose -f observability/compose.yaml up -d
+
+obs-down: ## Derruba o container de observabilidade
+	docker compose -f observability/compose.yaml down
