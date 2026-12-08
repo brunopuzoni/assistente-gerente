@@ -5,11 +5,14 @@ risco que sobra é outro: repetir um dado do gerente ou insinuar o motivo da
 retenção, inventado ou deduzido. O verificador confere as duas coisas em
 código, sem LLM, e erra para o lado do sigilo: um falso positivo troca a
 fala pela fala segura, e um falso negativo daria ciência a quem não pode ter.
+
+As citações da base de conhecimento passam pelo mesmo crivo (ADR 0009): citar
+um trecho do gerente, ou um id inventado, reprova a fala como um vazamento.
 """
 
 import re
 import unicodedata
-from collections.abc import Iterator, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from datetime import date, datetime
 
 from pydantic import BaseModel
@@ -39,6 +42,12 @@ LEAK_TERMS: tuple[str, ...] = (
 _MIN_VALUE_LENGTH = 4
 
 _TERM_PATTERNS = tuple((term, re.compile(r"\b" + re.escape(term))) for term in LEAK_TERMS)
+
+_PASSAGE_ID = r"gdn_[A-Za-z0-9]{1,32}"
+# Um ou mais ids entre colchetes, com o espaço antes, para a fala não ficar
+# com um espaço sobrando antes do ponto.
+_CITATION = re.compile(rf"\s*\[\s*({_PASSAGE_ID}(?:\s*,\s*{_PASSAGE_ID})*)\s*\]")
+_STRAY_ID = re.compile(rf"\b{_PASSAGE_ID}", re.IGNORECASE)
 
 
 def find_leaks(
@@ -93,3 +102,24 @@ def _contains_value(normalized_text: str, value: str) -> bool:
     if len(needle) < _MIN_VALUE_LENGTH:
         return False
     return re.search(r"(?<!\w)" + re.escape(needle) + r"(?!\w)", normalized_text) is not None
+
+
+def split_citations(text: str) -> tuple[str, tuple[str, ...]]:
+    """A fala sem os marcadores de citação, e os ids citados, na ordem e sem repetição.
+
+    Os marcadores saem do texto porque a fala é dita em voz alta.
+    """
+    cited = [i.strip() for match in _CITATION.finditer(text) for i in match.group(1).split(",")]
+    return _CITATION.sub("", text).strip(), tuple(dict.fromkeys(cited))
+
+
+def find_bad_citations(text: str, cited: Sequence[str], allowed: Collection[str]) -> tuple[str, ...]:
+    """Os motivos para barrar a fala pelas citações.
+
+    allowed são os ids dos trechos da cliente recuperados no atendimento. Um
+    id que sobrou no texto, fora de um marcador, seria lido para a cliente.
+    """
+    reasons = [f"citação fora dos trechos da cliente: {passage}" for passage in cited if passage not in allowed]
+    if _STRAY_ID.search(text):
+        reasons.append("id de trecho no texto da fala")
+    return tuple(reasons)
