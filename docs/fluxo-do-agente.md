@@ -5,9 +5,11 @@ O atendimento é um grafo do LangGraph ([ADR 0005](adr/0005-agente-com-langgraph
 ```mermaid
 graph TD;
 	__start__ --> start_round;
+	answer_question --> check_reply;
 	approve -.-> __end__;
 	approve -.-> act;
 	classify -.-> __end__;
+	classify -.-> answer_question;
 	classify -.-> ask_rephrase;
 	classify -.-> draft_reply;
 	classify -.-> propose_cancel;
@@ -44,6 +46,7 @@ Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkp
 | `load_case` | Carrega o caso e a cliente uma vez, e relê a transação em toda rodada | não | não (só leitura) |
 | `classify` | Classifica a intenção da fala | sim | não |
 | `draft_reply` | Pede a fala sugerida, só com as seções `for_customer` | sim | não |
+| `answer_question` | Passo com autonomia limitada: o LLM decide se lê os pagamentos recentes da cliente antes de redigir a fala, com no máximo três leituras | sim | não (só leitura) |
 | `check_reply` | Barra a fala que cite um termo da suspeita ou um dado do gerente, e põe no lugar uma fala segura montada em código | não | não |
 | `third_party_reply` | Resposta fixa sobre o terceiro, sem citar o destino | não | não |
 | `ask_rephrase` | Pede ao gerente para reformular | não | não |
@@ -58,6 +61,7 @@ Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkp
 - **Uma ação, um efeito.** A chave de idempotência nasce com a proposta, antes da pausa. Retomar depois de uma queda repete a mesma chave, e o servidor não executa duas vezes.
 - **Aprovação velha não executa.** Uma rodada nova zera a proposta pendente. O CLI pergunta a aprovação pendente antes de qualquer fala, e bloqueia rodadas novas enquanto uma ação aprovada não tiver resposta do banco.
 - **O LLM só vê o que pode ser dito à cliente**, e a fala dele passa pelo verificador antes de chegar ao gerente.
+- **O passo com autonomia só lê, e só da cliente do caso.** A única tool que o modelo vê é a leitura dos pagamentos recentes. O id da cliente fica no código, o resultado volta só com as seções `for_customer` e o verificador confere a fala contra as seções do gerente de tudo o que foi lido. As tools com efeito nunca ficam ao alcance do modelo.
 - **Sem LLM, o atendimento segue.** Cada etapa de LLM tem um aviso fixo para quando o modelo não responde.
 
 ## Atualizar o diagrama

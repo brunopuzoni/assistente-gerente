@@ -9,10 +9,10 @@ O agente ([ADR 0005](0005-agente-com-langgraph-sem-langchain.md)) usa um LLM em 
 
 | Etapa | O que faz | O que pesa |
 |---|---|---|
-| Classificar a fala do gerente | Escolhe a intenção num conjunto fechado (`third_party_question`, `deadline_question`, `account_question`, `cancel_request`, `other`: pergunta sobre o terceiro, sobre o prazo, sobre a conta, pedido de cancelamento, outra) | Acerto e latência. A saída alimenta uma decisão do código |
+| Classificar a fala do gerente | Escolhe a intenção num conjunto fechado (`third_party_question`, `deadline_question`, `account_question`, `cancel_request`, `open_question`, `other`: pergunta sobre o terceiro, sobre o prazo, sobre a conta, pedido de cancelamento, outra pergunta clara, relato sem pergunta clara) | Acerto e latência. A saída alimenta uma decisão do código |
 | Resumir o handoff e montar o briefing | Resume a conversa do app, incluindo o que o app já informou à cliente | Fidelidade ao que foi dito |
 | Redigir a fala sugerida | Escreve para a cliente, só com dados `cliente`, no tom do banco | Qualidade do texto em português e tom |
-| Passo com autonomia limitada | Escolhe entre as tools de leitura para responder a uma pergunta aberta do gerente | Uso correto de tools, dentro de um limite de chamadas |
+| Passo com autonomia limitada | Escolhe entre as tools de leitura para responder a uma pergunta aberta da cliente, relatada pelo gerente | Uso correto de tools, dentro de um limite de chamadas |
 
 Restrições que valem para todas:
 
@@ -29,7 +29,7 @@ Para a classificação, avaliamos também os modelos de decisão (Jev, da TypeSa
 
 **Duas interfaces no agente**, cada uma com uma implementação fake para os testes:
 
-- `IntentClassifier`: recebe a fala do gerente e devolve uma intenção do conjunto fechado. Uma resposta fora do conjunto vira `other`, e o código trata `other` pedindo ao gerente que reformule.
+- `IntentClassifier`: recebe a fala do gerente e o PIX do atendimento como a cliente o vê (a seção `for_customer`), e devolve uma intenção do conjunto fechado. Sem o PIX, uma pergunta sobre outro pagamento da cliente parecia ser sobre ele. Uma resposta fora do conjunto vira `other`, e o código trata `other` pedindo ao gerente que reformule. `open_question` vai para o passo com autonomia.
 - `LanguageModel`: geração de texto e o loop de tool use do passo com autonomia limitada.
 
 **Modelo por etapa, em configuração, com o Claude Haiku 5.5 (`claude-haiku-5-5`) em todas.** O que muda entre as etapas é o esforço (`effort`), que controla quanto o modelo raciocina antes de responder:
@@ -39,7 +39,7 @@ Para a classificação, avaliamos também os modelos de decisão (Jev, da TypeSa
 | Classificação | Haiku 5.5 | `low` | Saída estruturada, com a intenção restrita a um enum |
 | Resumo e briefing | Haiku 5.5 | a medir | Texto |
 | Fala sugerida | Haiku 5.5 | `medium` | Texto, depois verificado pelo verificador de vazamento |
-| Passo com autonomia | Haiku 5.5 | a medir | Tool use só com as tools de leitura, com limite de chamadas |
+| Passo com autonomia | Haiku 5.5 | `medium`, a medir | Tool use só com as tools de leitura, com no máximo três leituras |
 
 O Haiku 5.5 é o primeiro Haiku com controle de esforço, o que dá a cada etapa um ajuste de qualidade sem trocar de modelo. O Claude Sonnet 5.5 (`claude-sonnet-5-5`) custa cerca de 20 vezes mais por token e é mais lento, e nenhuma etapa tem, até aqui, sinal de que precise dele.
 

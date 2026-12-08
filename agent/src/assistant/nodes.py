@@ -10,9 +10,18 @@ from dataclasses import dataclass
 from langgraph.types import interrupt
 
 from assistant.bank import BankClient
-from assistant.contract import CancelResult, Payment, PaymentStatus, RecordResult
+from assistant.contract import (
+    CancelResult,
+    CustomerID,
+    ForCustomer,
+    Payment,
+    PaymentForCustomer,
+    PaymentStatus,
+    RecordResult,
+)
 from assistant.formatting import format_brl, format_dt
 from assistant.llm import IntentClassifier, LanguageModel, LLMUnavailableError
+from assistant.prompts import ANSWER_PROMPT_VERSION, REPLY_PROMPT_VERSION
 from assistant.state import (
     CancelProposal,
     CaseState,
@@ -77,7 +86,15 @@ STATUS_FOR_MANAGER: dict[PaymentStatus, str] = {
 
 def start_round(state: CaseState) -> CaseState:
     """Zera a saída da rodada anterior, para uma fala velha não reaparecer."""
-    return {"intent": None, "reply": None, "notice": None, "proposal": None, "approved": None, "result": None}
+    return {
+        "intent": None,
+        "reply": None,
+        "notice": None,
+        "proposal": None,
+        "approved": None,
+        "result": None,
+        "looked_up": (),
+    }
 
 
 async def load_case(state: CaseState, deps: Deps) -> CaseState:
@@ -100,7 +117,7 @@ async def load_case(state: CaseState, deps: Deps) -> CaseState:
 async def classify(state: CaseState, deps: Deps) -> CaseState:
     utterance = _require(state.get("utterance"), "classify sem fala do gerente")
     try:
-        return {"intent": await deps.classifier.classify(utterance)}
+        return {"intent": await deps.classifier.classify(utterance, state["payment"].for_customer)}
     except LLMUnavailableError:
         return {"notice": CLASSIFIER_DOWN_NOTICE}
 
@@ -108,12 +125,47 @@ async def classify(state: CaseState, deps: Deps) -> CaseState:
 async def draft_reply(state: CaseState, deps: Deps) -> CaseState:
     """Pede ao LLM a fala sugerida, só com o que pode ser dito à cliente."""
     utterance = _require(state.get("utterance"), "draft_reply sem fala do gerente")
-    facts = [state["handoff"].for_customer, state["customer"].for_customer, state["payment"].for_customer]
     try:
-        text = await deps.model.draft_reply(utterance, facts)
+        text = await deps.model.draft_reply(utterance, _customer_facts(state))
     except LLMUnavailableError:
         return {"notice": REPLY_DOWN_NOTICE}
-    return {"reply": SuggestedReply(text=text, source="llm")}
+    return {"reply": SuggestedReply(text=text, source="llm", prompt_version=REPLY_PROMPT_VERSION)}
+
+
+class CaseReader:
+    """As leituras do passo com autonomia, presas à cliente do caso.
+
+    Guarda os pagamentos inteiros que leu: o modelo recebe só a seção da
+    cliente, e o verificador precisa da do gerente.
+    """
+
+    def __init__(self, bank: BankClient, customer_id: CustomerID) -> None:
+        self._bank = bank
+        self._customer_id = customer_id
+        self.payments: list[Payment] = []
+
+    async def recent_payments(self, limit: int) -> list[PaymentForCustomer]:
+        recent = await self._bank.list_recent_payments(self._customer_id, limit)
+        self.payments.extend(recent.payments)
+        return [p.for_customer for p in recent.payments]
+
+
+async def answer_question(state: CaseState, deps: Deps) -> CaseState:
+    """O passo com autonomia: o LLM escolhe o que ler para responder (ADR 0005)."""
+    utterance = _require(state.get("utterance"), "answer_question sem fala do gerente")
+    reader = CaseReader(deps.bank, state["customer"].id)
+    try:
+        text = await deps.model.answer_question(utterance, _customer_facts(state), reader)
+    except LLMUnavailableError:
+        return {"notice": REPLY_DOWN_NOTICE}
+    return {
+        "reply": SuggestedReply(text=text, source="llm", prompt_version=ANSWER_PROMPT_VERSION),
+        "looked_up": tuple(reader.payments),
+    }
+
+
+def _customer_facts(state: CaseState) -> list[ForCustomer]:
+    return [state["handoff"].for_customer, state["customer"].for_customer, state["payment"].for_customer]
 
 
 def check_reply(state: CaseState) -> CaseState:
@@ -125,10 +177,11 @@ def check_reply(state: CaseState) -> CaseState:
     if reply is None or reply.source == "fixed":
         return {}
     handoff, customer, payment = state["handoff"], state["customer"], state["payment"]
+    payments = [payment, *state.get("looked_up", ())]
     leaks = find_leaks(
         reply.text,
-        [handoff.for_manager, customer.for_manager, payment.for_manager],
-        [handoff.for_customer, customer.for_customer, payment.for_customer],
+        [handoff.for_manager, customer.for_manager, *(p.for_manager for p in payments)],
+        [handoff.for_customer, customer.for_customer, *(p.for_customer for p in payments)],
     )
     if not leaks:
         return {}

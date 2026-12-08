@@ -2,7 +2,7 @@ from typing import Any
 
 import pytest
 
-from assistant.contract import CancelResult, Customer, Handoff, Payment, RecordResult
+from assistant.contract import CancelResult, Customer, Handoff, Payment, PaymentForCustomer, RecordResult
 from assistant.llm import INTENTS, LLMUnavailableError, NoLanguageModel
 from assistant.state import (
     CancelProposal,
@@ -15,6 +15,7 @@ from assistant.state import (
     state_models,
 )
 from tests.fake_server import CUSTOMER, HANDOFF, HELD_PAYMENT
+from tests.fakes import FakeLookup
 
 
 def full_state() -> CaseState:
@@ -91,6 +92,7 @@ def test_intents_are_the_closed_set() -> None:
         "account_question",
         "third_party_question",
         "cancel_request",
+        "open_question",
         "other",
     }
 
@@ -100,6 +102,8 @@ async def test_no_model_makes_every_llm_step_unavailable() -> None:
     model = NoLanguageModel()
 
     with pytest.raises(LLMUnavailableError):
-        await model.classify("Quando o dinheiro cai?")
+        await model.classify("Quando o dinheiro cai?", PaymentForCustomer.model_validate(HELD_PAYMENT["for_customer"]))
     with pytest.raises(LLMUnavailableError):
         await model.draft_reply("Quando o dinheiro cai?", [])
+    with pytest.raises(LLMUnavailableError):
+        await model.answer_question("E o PIX de ontem?", [], FakeLookup())

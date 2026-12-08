@@ -7,8 +7,8 @@ from uuid import UUID
 from mcp import Client
 
 from assistant.bank import BankClient, UnavailableError
-from assistant.contract import CancelResult, CaseID, ForCustomer, PaymentID
-from assistant.llm import Intent, LLMUnavailableError
+from assistant.contract import CancelResult, CaseID, ForCustomer, PaymentForCustomer, PaymentID
+from assistant.llm import CaseLookup, Intent, LLMUnavailableError
 
 
 @dataclass
@@ -19,7 +19,7 @@ class FakeClassifier:
     down: bool = False
     seen: list[str] = field(default_factory=list)
 
-    async def classify(self, utterance: str) -> Intent:
+    async def classify(self, utterance: str, held: PaymentForCustomer) -> Intent:
         self.seen.append(utterance)
         if self.down:
             raise LLMUnavailableError("fake fora do ar")
@@ -32,13 +32,35 @@ class FakeLanguageModel:
 
     reply: str = "Entendo a sua preocupação. O pagamento está em análise."
     down: bool = False
+    # Os limites das leituras que o answer_question faz, em ordem.
+    lookups: list[int] = field(default_factory=list)
     seen: list[tuple[str, tuple[ForCustomer, ...]]] = field(default_factory=list)
+    looked_up: list[PaymentForCustomer] = field(default_factory=list)
 
     async def draft_reply(self, utterance: str, facts: Sequence[ForCustomer]) -> str:
         self.seen.append((utterance, tuple(facts)))
         if self.down:
             raise LLMUnavailableError("fake fora do ar")
         return self.reply
+
+    async def answer_question(self, utterance: str, facts: Sequence[ForCustomer], lookup: CaseLookup) -> str:
+        """Faz as leituras cadastradas antes de responder, como o modelo faria."""
+        self.seen.append((utterance, tuple(facts)))
+        for limit in self.lookups:
+            self.looked_up.extend(await lookup.recent_payments(limit))
+        if self.down:
+            raise LLMUnavailableError("fake fora do ar")
+        return self.reply
+
+
+@dataclass
+class FakeLookup:
+    """Uma leitura sem banco, para quem só precisa de um CaseLookup."""
+
+    payments: list[PaymentForCustomer] = field(default_factory=list)
+
+    async def recent_payments(self, limit: int) -> list[PaymentForCustomer]:
+        return self.payments[:limit]
 
 
 class LostResponseBank(BankClient):

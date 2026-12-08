@@ -14,7 +14,8 @@ import httpx2
 import pytest
 from anthropic import AsyncAnthropic, DefaultAsyncHttpxClient
 
-from assistant.claude import OPEN_TELEMETRY, ClaudeLLM
+from assistant.bank import UnavailableError
+from assistant.claude import MAX_TOOL_CALLS, OPEN_TELEMETRY, ClaudeLLM
 from assistant.config import Settings
 from assistant.contract import (
     CustomerForCustomer,
@@ -25,7 +26,7 @@ from assistant.contract import (
     PaymentForCustomer,
     PaymentForManager,
 )
-from assistant.llm import LLMUnavailableError
+from assistant.llm import INTENTS, LLMUnavailableError
 from assistant.prompts import render_facts
 
 type Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -38,6 +39,10 @@ FACTS: list[ForCustomer] = [
     CustomerForCustomer(name="Helena Duarte", account_status="active"),
     PaymentForCustomer(amount_cents=350000, recipient_name="Loja Exemplo", paid_at=PAID_AT, status_label="Em análise"),
 ]
+
+HELD = PaymentForCustomer(
+    amount_cents=350000, recipient_name="Loja Exemplo", paid_at=PAID_AT, status_label="Em análise"
+)
 
 
 def message(content: list[dict[str, Any]], stop_reason: str = "end_turn") -> dict[str, Any]:
@@ -55,6 +60,33 @@ def message(content: list[dict[str, Any]], stop_reason: str = "end_turn") -> dic
 
 def text(value: str) -> dict[str, Any]:
     return {"type": "text", "text": value}
+
+
+def tool_use(limit: object, use_id: str = "toolu_1", name: str = "list_recent_payments") -> dict[str, Any]:
+    return {"type": "tool_use", "id": use_id, "name": name, "input": {"limit": limit}}
+
+
+def in_order(*bodies: dict[str, Any]) -> FakeAPI:
+    """Responde cada requisição com a próxima resposta da lista."""
+    pending = list(bodies)
+    return FakeAPI(lambda _: httpx2.Response(200, json=pending.pop(0)))
+
+
+OTHER_PAYMENT = PaymentForCustomer(
+    amount_cents=12000, recipient_name="Maria Duarte", paid_at=PAID_AT, status_label="Concluída"
+)
+
+
+class FakeLookup:
+    def __init__(self, down: bool = False) -> None:
+        self.down = down
+        self.limits: list[int] = []
+
+    async def recent_payments(self, limit: int) -> list[PaymentForCustomer]:
+        self.limits.append(limit)
+        if self.down:
+            raise UnavailableError("banco fora do ar")
+        return [OTHER_PAYMENT]
 
 
 class FakeAPI:
@@ -87,24 +119,27 @@ def answering(body: dict[str, Any], status: int = 200) -> FakeAPI:
 async def test_classify_returns_the_intent_from_the_structured_output() -> None:
     api = answering(message([text('{"intent": "deadline_question"}')]))
 
-    assert await api.llm().classify("Ela quer saber quando o dinheiro cai") == "deadline_question"
+    assert await api.llm().classify("Ela quer saber quando o dinheiro cai", HELD) == "deadline_question"
 
     body = api.bodies[0]
     assert body["model"] == "classifier-model"
     assert body["output_config"]["effort"] == "low"
     assert body["output_config"]["format"]["type"] == "json_schema"
-    assert "Ela quer saber quando o dinheiro cai" in body["messages"][0]["content"]
+    sent = body["messages"][0]["content"]
+    assert "Ela quer saber quando o dinheiro cai" in sent
+    # Sem o PIX do atendimento, uma pergunta sobre outro pagamento parecia sobre ele.
+    assert "PIX de R$ 3.500,00 para Loja Exemplo" in sent
 
 
 @pytest.mark.anyio
 async def test_classify_schema_limits_the_intent_to_the_closed_set() -> None:
     api = answering(message([text('{"intent": "other"}')]))
 
-    await api.llm().classify("Bom dia")
+    await api.llm().classify("Bom dia", HELD)
 
     schema = api.bodies[0]["output_config"]["format"]["schema"]
     intent = json.dumps(schema)
-    for name in ("deadline_question", "account_question", "third_party_question", "cancel_request", "other"):
+    for name in INTENTS:
         assert name in intent
 
 
@@ -148,6 +183,105 @@ async def test_a_reply_that_did_not_end_normally_is_unavailable(stop_reason: str
 
 
 @pytest.mark.anyio
+async def test_answer_without_lookups_returns_the_text() -> None:
+    api = answering(message([text("O PIX de ontem já foi concluído.")]))
+    lookup = FakeLookup()
+
+    reply = await api.llm().answer_question("Ela quer saber do PIX de ontem", FACTS, lookup)
+
+    assert reply == "O PIX de ontem já foi concluído."
+    assert lookup.limits == []
+    body = api.bodies[0]
+    assert body["model"] == "reply-model"
+    assert body["output_config"]["effort"] == "medium"
+    assert body["tool_choice"] == {"type": "auto"}
+    assert [tool["name"] for tool in body["tools"]] == ["list_recent_payments"]
+
+
+@pytest.mark.anyio
+async def test_answer_reads_the_payments_and_sends_them_back() -> None:
+    api = in_order(
+        message([tool_use(3)], stop_reason="tool_use"),
+        message([text("O PIX para Maria Duarte já foi concluído.")]),
+    )
+    lookup = FakeLookup()
+
+    reply = await api.llm().answer_question("Ela quer saber do PIX para a mãe", FACTS, lookup)
+
+    assert reply == "O PIX para Maria Duarte já foi concluído."
+    assert lookup.limits == [3]
+    second = api.bodies[1]["messages"]
+    assert second[1]["role"] == "assistant"
+    assert second[1]["content"][0]["id"] == "toolu_1"
+    result = second[2]["content"][0]
+    assert result["type"] == "tool_result"
+    assert result["tool_use_id"] == "toolu_1"
+    assert "R$ 120,00 para Maria Duarte" in result["content"]
+    assert "is_error" not in result
+
+
+@pytest.mark.anyio
+async def test_answer_stops_reading_at_the_limit() -> None:
+    reads = [message([tool_use(1, use_id=f"toolu_{i}")], stop_reason="tool_use") for i in range(MAX_TOOL_CALLS)]
+    api = in_order(*reads, message([text("Consigo confirmar só o PIX em análise.")]))
+    lookup = FakeLookup()
+
+    reply = await api.llm().answer_question("Ela quer saber de tudo", FACTS, lookup)
+
+    assert reply == "Consigo confirmar só o PIX em análise."
+    assert len(lookup.limits) == MAX_TOOL_CALLS
+    assert [body["tool_choice"]["type"] for body in api.bodies] == ["auto"] * MAX_TOOL_CALLS + ["none"]
+    # A tool continua declarada: o histórico tem tool_use e precisa dela.
+    assert api.bodies[-1]["tools"]
+
+
+@pytest.mark.anyio
+async def test_extra_reads_in_one_turn_are_refused_past_the_limit() -> None:
+    uses = [tool_use(1, use_id=f"toolu_{i}") for i in range(MAX_TOOL_CALLS + 1)]
+    api = in_order(message(uses, stop_reason="tool_use"), message([text("Fala.")]))
+    lookup = FakeLookup()
+
+    await api.llm().answer_question("Ela quer saber de tudo", FACTS, lookup)
+
+    assert len(lookup.limits) == MAX_TOOL_CALLS
+    results = api.bodies[1]["messages"][2]["content"]
+    assert [r.get("is_error", False) for r in results] == [False] * MAX_TOOL_CALLS + [True]
+    assert api.bodies[1]["tool_choice"] == {"type": "none"}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "use",
+    [tool_use(0), tool_use(11), tool_use("3"), tool_use(3, name="cancel_held_payment")],
+    ids=["zero", "too_many", "text", "unknown_tool"],
+)
+async def test_a_bad_tool_call_goes_back_as_an_error(use: dict[str, Any]) -> None:
+    api = in_order(message([use], stop_reason="tool_use"), message([text("Fala.")]))
+    lookup = FakeLookup()
+
+    await api.llm().answer_question("Ela quer saber do PIX de ontem", FACTS, lookup)
+
+    assert lookup.limits == []
+    assert api.bodies[1]["messages"][2]["content"][0]["is_error"] is True
+
+
+@pytest.mark.anyio
+async def test_a_refusal_in_the_loop_is_unavailable() -> None:
+    api = in_order(message([tool_use(3)], stop_reason="tool_use"), message([], stop_reason="refusal"))
+
+    with pytest.raises(LLMUnavailableError):
+        await api.llm().answer_question("Ela quer saber do PIX de ontem", FACTS, FakeLookup())
+
+
+@pytest.mark.anyio
+async def test_a_bank_error_in_the_loop_is_not_hidden_as_an_llm_failure() -> None:
+    api = in_order(message([tool_use(3)], stop_reason="tool_use"))
+
+    with pytest.raises(UnavailableError):
+        await api.llm().answer_question("Ela quer saber do PIX de ontem", FACTS, FakeLookup(down=True))
+
+
+@pytest.mark.anyio
 async def test_an_empty_reply_is_unavailable() -> None:
     api = answering(message([]))
 
@@ -160,7 +294,7 @@ async def test_a_cut_classification_is_unavailable_not_a_crash() -> None:
     api = answering(message([text('{"intent": "dead')], stop_reason="max_tokens"))
 
     with pytest.raises(LLMUnavailableError):
-        await api.llm().classify("Quando cai?")
+        await api.llm().classify("Quando cai?", HELD)
 
 
 @pytest.mark.anyio
@@ -169,7 +303,7 @@ async def test_api_errors_are_unavailable(status: int) -> None:
     api = answering({"type": "error", "error": {"type": "api_error", "message": "falhou"}}, status=status)
 
     with pytest.raises(LLMUnavailableError):
-        await api.llm().classify("Quando cai?")
+        await api.llm().classify("Quando cai?", HELD)
 
 
 @pytest.mark.anyio

@@ -80,6 +80,9 @@ class SuggestedReply(_Model):
     # "fixed" é texto escrito em código, sem LLM: a resposta segura sobre
     # terceiros e a orientação de segurança.
     source: Literal["llm", "fixed"]
+    # A versão do prompt que gerou a fala, para a avaliação do gerente
+    # apontar para ela. Só existe quando source é "llm".
+    prompt_version: str | None = None
 
 
 class CaseState(TypedDict, total=False):
@@ -109,6 +112,9 @@ class CaseState(TypedDict, total=False):
     proposal: Proposal | None
     approved: bool | None
     result: CancelResult | RecordResult | None
+    # O que o passo com autonomia leu do banco nesta rodada. O verificador
+    # precisa das seções do gerente desses pagamentos para barrar a fala.
+    looked_up: tuple[Payment, ...]
 
 
 def _models_in(annotation: object) -> set[type[BaseModel]]:
