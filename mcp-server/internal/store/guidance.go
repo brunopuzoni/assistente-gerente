@@ -228,9 +228,10 @@ var stopwords = func() map[string]bool {
 		meu minha meus minhas seu sua seus suas dela dele delas deles
 		isso isto esse essa esses essas este esta estes estas aquele aquela aquilo
 		ja nao sim mais menos muito pouco tambem ainda so entao agora depois antes
+		mesmo mesma mesmos mesmas
 		ser sou era foi sao esta estao estava ter tem tinha teve ha
 		pode posso podem devo deve vai vou fazer faco fica ficar
-		dizer digo falar falo saber sei quer quero precisa preciso`)
+		dizer digo diz falar falo saber sei quer quero precisa preciso`)
 	m := make(map[string]bool, len(words))
 	for _, w := range words {
 		m[w] = true

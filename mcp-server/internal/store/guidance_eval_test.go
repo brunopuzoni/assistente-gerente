@@ -12,7 +12,7 @@ import (
 const evalK = 5
 
 // Pisos da avaliação, um pouco abaixo do medido com o score mínimo padrão e
-// a cobertura de metade dos termos (recall@5 0,857, MRR 0,819, abstenção 15
+// a cobertura de metade dos termos (recall@5 0,876, MRR 0,848, abstenção 15
 // de 16, abstenção indevida 3 de 35). Um corpus ou uma busca que piore abaixo
 // deles falha a CI, e eles sobem junto com a busca.
 //
@@ -23,8 +23,8 @@ const evalK = 5
 // "contar que o recebedor" contra "informar sobre a conta de destino"): só uma busca por
 // sentido, como a híbrida do ADR 0009, as resolve.
 const (
-	minRecallAtK      = 0.84
-	minMRR            = 0.80
+	minRecallAtK      = 0.86
+	minMRR            = 0.83
 	minAbstention     = 0.90
 	maxFalseAbstained = 0.09
 )
