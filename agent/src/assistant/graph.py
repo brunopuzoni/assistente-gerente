@@ -6,10 +6,12 @@ guarda o estado entre elas, com thread_id = case_id. O interrupt() fica só
 para a aprovação de uma ação com efeito.
 """
 
+import functools
+import inspect
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol, cast
 
 import aiosqlite
 from langchain_core.runnables import RunnableConfig
@@ -20,7 +22,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.runtime import Runtime
 
-from assistant import nodes
+from assistant import nodes, telemetry
 from assistant.contract import CaseID
 from assistant.llm import Intent
 from assistant.nodes import Deps
@@ -62,17 +64,17 @@ def route_approval(state: CaseState) -> str:
 
 def build_graph(checkpointer: BaseCheckpointSaver[str]) -> CaseGraph:
     g = StateGraph(CaseState, context_schema=Deps)
-    g.add_node("start_round", nodes.start_round)
-    g.add_node("load_case", _with_deps(nodes.load_case))
-    g.add_node("classify", _with_deps(nodes.classify))
-    g.add_node("draft_reply", _with_deps(nodes.draft_reply))
-    g.add_node("check_reply", nodes.check_reply)
-    g.add_node("third_party_reply", nodes.third_party_reply)
-    g.add_node("ask_rephrase", nodes.ask_rephrase)
-    g.add_node("propose_cancel", nodes.propose_cancel)
-    g.add_node("propose_record", nodes.propose_record)
-    g.add_node("approve", nodes.approve)
-    g.add_node("act", _with_deps(nodes.act))
+    g.add_node("start_round", _traced("start_round", nodes.start_round))
+    g.add_node("load_case", _traced("load_case", _with_deps(nodes.load_case)))
+    g.add_node("classify", _traced("classify", _with_deps(nodes.classify)))
+    g.add_node("draft_reply", _traced("draft_reply", _with_deps(nodes.draft_reply)))
+    g.add_node("check_reply", _traced("check_reply", nodes.check_reply))
+    g.add_node("third_party_reply", _traced("third_party_reply", nodes.third_party_reply))
+    g.add_node("ask_rephrase", _traced("ask_rephrase", nodes.ask_rephrase))
+    g.add_node("propose_cancel", _traced("propose_cancel", nodes.propose_cancel))
+    g.add_node("propose_record", _traced("propose_record", nodes.propose_record))
+    g.add_node("approve", _traced("approve", nodes.approve))
+    g.add_node("act", _traced("act", _with_deps(nodes.act)))
 
     g.add_edge(START, "start_round")
     g.add_edge("start_round", "load_case")
@@ -112,6 +114,29 @@ def _with_deps(
         return await node(state, runtime.context)
 
     return run
+
+
+def _traced[N: Callable[..., Any]](name: str, node: N) -> N:
+    """O nó dentro de um span, com a assinatura intacta.
+
+    O LangGraph lê a assinatura para decidir o que injetar (o runtime), e o
+    functools.wraps faz o inspect.signature enxergar a do nó original.
+    """
+    if inspect.iscoroutinefunction(node):
+
+        @functools.wraps(node)
+        async def run_async(*args: Any, **kwargs: Any) -> Any:
+            with telemetry.node_span(name):
+                return await node(*args, **kwargs)
+
+        return cast(N, run_async)
+
+    @functools.wraps(node)
+    def run(*args: Any, **kwargs: Any) -> Any:
+        with telemetry.node_span(name):
+            return node(*args, **kwargs)
+
+    return cast(N, run)
 
 
 @asynccontextmanager
