@@ -206,6 +206,22 @@ Exemplo:
 }
 ```
 
+**Ids dos trechos.** O id é opaco: nem o servidor nem o agente leem o assunto nele. As letras depois de `gdn_` só ajudam quem lê os testes e os cenários da eval a reconhecer o trecho:
+
+| Sigla | Assunto |
+|---|---|
+| `ret` | PIX retido em análise |
+| `prz` | prazos |
+| `can` | cancelamento |
+| `med` | devolução pelo MED |
+| `gol` | golpes comuns |
+| `seg` | orientação de segurança |
+| `sig` | sigilo |
+| `con` | conduta no atendimento |
+| `bcl` | bloqueio cautelar |
+| `ctt` | contestação |
+| `af` | critérios internos de antifraude, todos `restricted` |
+
 **Uso no agente.** A fala sugerida só usa trechos de `for_customer` e cita o `id` de cada um. O verificador confere que cada id citado veio de um `for_customer` recuperado na mesma rodada do atendimento. Os trechos de `for_manager` vão para o briefing.
 
 ## Tools com efeito
