@@ -108,12 +108,20 @@ def format_conversation(handoff: Handoff) -> str:
     return "\n".join(lines)
 
 
-def format_round(state: CaseState) -> str:
-    """O resultado de uma rodada: a fala sugerida, as fontes, o aviso e o briefing."""
+def format_round(state: CaseState, *, after_approval: bool = False) -> str:
+    """O resultado de uma rodada: a fala sugerida, as fontes, o aviso e o briefing.
+
+    Depois da resposta a uma aprovação, só o aviso: a fala e as fontes da
+    proposta continuam no estado, mas o gerente acabou de vê-las.
+    """
     lines: list[str] = []
     status_change = state.get("status_change")
     if status_change:
         lines.append(f"Atenção: {status_change}")
+    if after_approval:
+        if notice := state.get("notice"):
+            lines.append(f"Aviso: {notice}")
+        return "\n".join(lines)
     guidance = state.get("guidance", ())
     reply = state.get("reply")
     if reply is not None:
@@ -270,7 +278,7 @@ class Session:
                 if await self._stalled():
                     self.show(STALLED_NOTICE)
                 return False
-            if summary := format_round(out):
+            if summary := format_round(out, after_approval=isinstance(pending, Command)):
                 self.show(summary)
             interrupts = out.get("__interrupt__")
             if not interrupts:

@@ -133,7 +133,7 @@ async def test_cancel_runs_once_after_the_manager_says_yes(graph: CaseGraph, dep
     terminal = await talk(graph, deps, "Ela quer cancelar", "sim")
 
     assert "Proposta: cancelar o PIX" in terminal.output
-    assert "Transação cancelada." in terminal.output
+    assert terminal.lines[-1] == "Aviso: Transação cancelada."
     assert len(data.effects("cancel_held_payment")) == 1
 
 
@@ -142,7 +142,8 @@ async def test_cancel_runs_once_after_the_manager_says_yes(graph: CaseGraph, dep
 async def test_anything_but_yes_discards_the_cancel(graph: CaseGraph, deps: Deps, data: FakeData, reply: str) -> None:
     terminal = await talk(graph, deps, "Ela quer cancelar", reply)
 
-    assert REJECTED_NOTICE in terminal.output
+    # A fala e as fontes da proposta já estavam na tela: a resposta traz só o desfecho.
+    assert terminal.lines[-1] == f"Aviso: {REJECTED_NOTICE}"
     assert data.effects("cancel_held_payment") == []
 
 
