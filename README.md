@@ -91,11 +91,22 @@ make agent-run                    # o mesmo .env liga a telemetria do agente
 
 Na pasta "Assistente do gerente" do Grafana há dois dashboards. "Servidor MCP: tools" mostra o volume, a taxa de erro, a latência e as recusas do banco por tool. "Agente: rodadas e LLM" mostra a latência das rodadas e de cada nó do grafo, a latência, os tokens e o custo de cada etapa de LLM e as avaliações do gerente. Um trace vai da fala do gerente às tools no servidor. No CLI, `/util` e `/nao-util` avaliam a última fala sugerida. `make obs-down` derruba o container.
 
+### Avaliação do agente
+
+```bash
+make agent-eval                                      # falas rotuladas e cenários, com o Claude de verdade
+make agent-eval ARGS="--repetitions 1 --only prazo"  # uma rodada de um cenário
+REPLY_MODEL=claude-sonnet-5-5 make agent-eval        # outro modelo na fala
+```
+
+Precisa da `ANTHROPIC_API_KEY` no `.env` e custa alguns centavos de dólar com o Haiku. O comando sobe um servidor MCP descartável, com um banco novo por cenário, e regenera o [relatório da avaliação](docs/avaliacao.md) ([ADR 0011](docs/adr/0011-avaliacao-do-agente.md)). Não roda na CI.
+
 A CI roda em todo PR quatro jobs: o servidor (`make mcp-lint` e `make mcp-test`), o agente (`make agent-lint` e `make agent-test`), o e2e (`make agent-e2e`), que sobe o servidor Go com o seed e roda o agente contra ele, e o build das imagens Docker.
 
 ## Documentação
 
 - [Decisões de arquitetura (ADRs)](docs/adr/)
 - [Fluxo do agente: o grafo, os nós e as garantias](docs/fluxo-do-agente.md)
+- [Avaliação do agente: os números de cada execução](docs/avaliacao.md)
 - [Escopo: o que foi feito, o que ficou de fora e ideias futuras](docs/escopo.md)
 - [Uso de IA no desenvolvimento](docs/uso-de-ia.md)

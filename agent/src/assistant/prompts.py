@@ -19,7 +19,7 @@ from assistant.contract import (
 )
 from assistant.formatting import format_brl, format_dt
 
-CLASSIFY_PROMPT_VERSION = "classify-v4"
+CLASSIFY_PROMPT_VERSION = "classify-v5"
 REPLY_PROMPT_VERSION = "reply-v4"
 ANSWER_PROMPT_VERSION = "answer-v3"
 
@@ -32,14 +32,18 @@ palavras dele, o que a cliente perguntou ou pediu. Escolha a intenção:
 - deadline_question: sobre o PIX do atendimento, quando o dinheiro chega ou é liberado, quanto tempo leva a \
 análise, até quando vai. Vale também quando a cliente cobra o prazo com uma reclamação ou uma ameaça, como \
 encerrar a conta se o dinheiro não cair.
-- account_question: a situação da conta da cliente ou do PIX do atendimento (se está bloqueada, se o valor \
-saiu, em que pé está).
-- third_party_question: quem recebeu o PIX do atendimento, a conta de destino, ou por que ele foi retido \
-(o motivo ou os critérios da análise).
+- account_question: a situação da conta da própria cliente ou do PIX do atendimento (se está bloqueada, se o \
+valor saiu, em que pé está, se ela pode continuar usando a conta).
+- third_party_question: quem recebeu o PIX do atendimento ou a conta de destino (se há algo errado com ela, \
+se quem recebeu é confiável, em que banco está), ou por que o PIX foi retido (o motivo ou os critérios da \
+análise).
 - cancel_request: a cliente quer cancelar o PIX do atendimento, desistir do pagamento ou ter o dinheiro de volta.
 - open_question: uma pergunta clara sobre outro pagamento da cliente, que não é o PIX do atendimento (outro \
-destinatário, valor ou data), ou outra pergunta clara que as intenções acima não cobrem.
-- other: o relato não traz uma pergunta ou um pedido da cliente, ou não deixa claro o que ela quer.
+destinatário, valor ou data); sobre produtos e serviços do banco (cheque especial, empréstimo, cartão); sobre \
+regras e orientações de segurança (golpes, devolução pelo MED, como se proteger ou conferir quem recebe); ou \
+outra pergunta clara que as intenções acima não cobrem.
+- other: o relato não traz uma pergunta ou um pedido da cliente, ou não deixa claro o que ela quer. Uma \
+pergunta clara, mesmo genérica, não é other.
 
 Quando o relato cita um pagamento pelo destinatário, pelo valor ou pela data, compare com o PIX do \
 atendimento. Se não for ele, é open_question.

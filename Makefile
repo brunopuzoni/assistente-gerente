@@ -24,7 +24,7 @@ SUB ?= G001
 CASE ?= case_01
 PAY ?= pay_01
 
-.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e dev-keys dev-token db-reset db-release obs-up obs-down \
+.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e agent-eval dev-keys dev-token db-reset db-release obs-up obs-down \
 	up down docker-agent docker-agent-build docker-token docker-db-reset docker-db-release docker-clean
 
 help: ## Lista os alvos
@@ -46,10 +46,13 @@ agent-test: ## Roda os testes do agente (os e2e ficam de fora; veja agent-e2e)
 	cd agent && uv run pytest
 
 agent-lint: ## Confere a formatação, o lint e os tipos do agente, como a CI
-	cd agent && uv run ruff format --check . && uv run ruff check . && uv run mypy src tests
+	cd agent && uv run ruff format --check . && uv run ruff check . && uv run mypy src tests evaluation
 
 agent-e2e: ## Sobe um servidor MCP descartável e roda contra ele os testes e2e do agente
 	scripts/e2e.sh
+
+agent-eval: ## Avalia o agente com o Claude de verdade (custa; ARGS="--repetitions 1" para uma rodada)
+	scripts/eval.sh $(ARGS)
 
 dev-keys: ## Gera o par de chaves Ed25519 em .dev/ (não sobrescreve)
 	cd mcp-server && go run ./cmd/devtoken keygen -out $(DEV_DIR)
