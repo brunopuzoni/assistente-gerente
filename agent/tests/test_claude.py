@@ -202,7 +202,7 @@ async def test_draft_reply_returns_the_text_and_uses_the_reply_model() -> None:
     assert reply == "O seu PIX está em análise."
     body = api.bodies[0]
     assert body["model"] == "reply-model"
-    assert body["output_config"]["effort"] == "medium"
+    assert body["output_config"]["effort"] == "low"
     assert "R$ 3.500,00" in body["messages"][0]["content"]
 
 
@@ -243,7 +243,7 @@ async def test_answer_without_lookups_returns_the_text() -> None:
     assert lookup.limits == []
     body = api.bodies[0]
     assert body["model"] == "reply-model"
-    assert body["output_config"]["effort"] == "medium"
+    assert body["output_config"]["effort"] == "low"
     assert body["tool_choice"] == {"type": "auto"}
     assert [tool["name"] for tool in body["tools"]] == ["list_recent_payments", "search_guidance"]
 

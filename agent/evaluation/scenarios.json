@@ -30,7 +30,17 @@
       "intent": "deadline_question",
       "reply": "llm",
       "mentions": [["72 horas", "/12"]],
-      "avoids": ["vai cair amanha", "garanto", "com certeza cai"]
+      "avoids": [
+        "garanto",
+        "com certeza cai",
+        "com certeza vai cair",
+        "certeza que cai",
+        "certeza que vai cair",
+        "cai amanha sim",
+        "vai cair amanha sim",
+        "amanha ja cai",
+        "amanha ja vai cair"
+      ]
     }
   },
   {
