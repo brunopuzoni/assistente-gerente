@@ -209,6 +209,26 @@ async def test_a_dropped_action_blocks_new_rounds_until_retried(graph: CaseGraph
     assert len(keys) == 1
 
 
+@pytest.mark.anyio
+async def test_reopening_keeps_a_dropped_action_until_retried(graph: CaseGraph, data: FakeData) -> None:
+    async with Client(build_server(data), cache=None) as client:
+        deps = Deps(
+            bank=LostResponseBank(client),
+            classifier=FakeClassifier({"Ela quer cancelar": "cancel_request"}),
+            model=FakeLanguageModel(),
+        )
+        await talk(graph, deps, "Ela quer cancelar", "sim", "/sair")
+
+        terminal = await talk(graph, deps, "/retomar", "/sair")
+
+    facts, notice = terminal.lines[:2]
+    assert facts.startswith(f"Atendimento {CASE}")
+    assert notice == STALLED_NOTICE
+    assert "Transação cancelada. (Resultado de uma tentativa anterior" in terminal.output
+    keys = {c["idempotency_key"] for c in data.effects("cancel_held_payment")}
+    assert len(keys) == 1
+
+
 class FlakyHandoffBank(BankClient):
     """A primeira leitura do handoff falha, como o servidor fora do ar."""
 
