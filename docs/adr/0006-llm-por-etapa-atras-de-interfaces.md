@@ -46,6 +46,7 @@ O Haiku 5.5 é o primeiro Haiku com controle de esforço, o que dá a cada etapa
 **A medição confirma ou muda a escolha.**
 - Um conjunto de falas de gerente em português, rotuladas à mão, mede o acerto da classificação por intenção e a latência.
 - Os cenários de avaliação rodam as etapas de texto e o passo com autonomia com o Haiku 5.5 e com o Sonnet 5.5, e comparam qualidade, latência e custo. Uma etapa só passa para o Sonnet 5.5 se a diferença de qualidade compensar ser mais lento e mais caro. Antes disso, vale medir o Haiku 5.5 com um esforço maior.
+- **Medido em 09/12 ([avaliação](../avaliacao.md), [ADR 0011](0011-avaliacao-do-agente.md)): o Haiku 5.5 fica nas três etapas.** Com o `classify-v5`, os dois modelos acertaram todas as falas rotuladas, as de ajuste e as novas, e passaram em todos os cenários. Não houve diferença de qualidade a pagar. O Sonnet 5.5 custou 17 vezes mais por execução e, ao contrário do esperado, foi mais rápido: rodada de 2,4 s contra 4,1 s. A diferença vem do raciocínio, não do modelo. Com o mesmo esforço `medium` na fala, o Haiku 5.5 gera cerca de 700 tokens de saída, contra 180 do Sonnet 5.5, porque `medium` é o padrão do Haiku e fica abaixo do padrão do Sonnet. Se a latência da fala pesar, a alavanca é baixar o esforço do Haiku 5.5, medido pela mesma avaliação.
 
 **Prompts versionados no repositório.** Cada chamada registra na telemetria a etapa, o modelo, a versão do prompt, a latência e os tokens.
 
