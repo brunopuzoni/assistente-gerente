@@ -38,5 +38,5 @@ Os testes do agente usam fakes ([ADR 0006](0006-llm-por-etapa-atras-de-interface
 
 - **O tom não é medido.** Os termos proibidos pegam a promessa e o "estou verificando", mas não uma fala fria ou longa demais. O feedback do gerente (`/util`, [ADR 0010](0010-telemetria-com-opentelemetry.md)) é o sinal de tom em uso.
 - **Os termos esperados são frágeis por natureza.** Cada um é uma lista de alternativas, e uma falha por redação vira ajuste do cenário, não do prompt, depois de ler a fala gravada no JSON.
-- **O conjunto é pequeno e foi escrito por nós.** Serve para regressão e para comparar modelos, não para estimar o acerto em produção. Lá, o conjunto viria de falas reais rotuladas.
+- **O conjunto é pequeno e foi escrito por nós.** Serve para regressão e para comparar modelos, não para estimar o acerto em produção. Lá, o conjunto viria de falas reais rotuladas. Um prompt ajustado olhando as falas do conjunto, como o `classify-v5`, acerta nele por construção: falas novas, escritas depois do ajuste, são o que diz se a mudança generaliza.
 - **A comparação Haiku × Sonnet do [ADR 0006](0006-llm-por-etapa-atras-de-interfaces.md) roda com o mesmo comando**, trocando `CLASSIFIER_MODEL` e `REPLY_MODEL`.
