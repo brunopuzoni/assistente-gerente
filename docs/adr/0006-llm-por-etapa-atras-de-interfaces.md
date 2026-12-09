@@ -38,8 +38,8 @@ Para a classificação, avaliamos também os modelos de decisão (Jev, da TypeSa
 |---|---|---|---|
 | Classificação | Haiku 5.5 | `low` | Saída estruturada, com a intenção restrita a um enum |
 | Resumo e briefing | Haiku 5.5 | a medir | Texto |
-| Fala sugerida | Haiku 5.5 | `medium` | Texto, depois verificado pelo verificador de vazamento |
-| Passo com autonomia | Haiku 5.5 | `medium`, a medir | Tool use só com as tools de leitura, com no máximo três leituras |
+| Fala sugerida | Haiku 5.5 | `low` (era `medium` até 09/12) | Texto, depois verificado pelo verificador de vazamento |
+| Passo com autonomia | Haiku 5.5 | `low` (era `medium` até 09/12) | Tool use só com as tools de leitura, com no máximo três leituras |
 
 O Haiku 5.5 é o primeiro Haiku com controle de esforço, o que dá a cada etapa um ajuste de qualidade sem trocar de modelo. O Claude Sonnet 5.5 (`claude-sonnet-5-5`) custa cerca de 20 vezes mais por token e é mais lento, e nenhuma etapa tem, até aqui, sinal de que precise dele.
 
@@ -47,6 +47,7 @@ O Haiku 5.5 é o primeiro Haiku com controle de esforço, o que dá a cada etapa
 - Um conjunto de falas de gerente em português, rotuladas à mão, mede o acerto da classificação por intenção e a latência.
 - Os cenários de avaliação rodam as etapas de texto e o passo com autonomia com o Haiku 5.5 e com o Sonnet 5.5, e comparam qualidade, latência e custo. Uma etapa só passa para o Sonnet 5.5 se a diferença de qualidade compensar ser mais lento e mais caro. Antes disso, vale medir o Haiku 5.5 com um esforço maior.
 - **Medido em 09/12 ([avaliação](../avaliacao.md), [ADR 0011](0011-avaliacao-do-agente.md)): o Haiku 5.5 fica nas três etapas.** Com o `classify-v5`, os dois modelos acertaram todas as falas rotuladas, as de ajuste e as novas, e passaram em todos os cenários. Não houve diferença de qualidade a pagar. O Sonnet 5.5 custou 17 vezes mais por execução e, ao contrário do esperado, foi mais rápido: rodada de 2,4 s contra 4,1 s. A diferença vem do raciocínio, não do modelo. Com o mesmo esforço `medium` na fala, o Haiku 5.5 gera cerca de 700 tokens de saída, contra 180 do Sonnet 5.5, porque `medium` é o padrão do Haiku e fica abaixo do padrão do Sonnet. Se a latência da fala pesar, a alavanca é baixar o esforço do Haiku 5.5, medido pela mesma avaliação.
+- **Esforço `low` na fala e no passo com autonomia, medido em 09/12.** Os cenários rodaram três vezes em cada opção, intercaladas: `medium`, `low` e raciocínio desligado. Com `low`, a fala caiu de 3,6 s para 1,7 s (de cerca de 640 para 200 tokens de saída), e a rodada caiu de 3,9 s para 2,7 s. A qualidade ficou igual: a única falha foi da asserção ("Não posso prometer que o valor vai cair amanhã" batia no termo proibido), e os termos passaram a pegar só a promessa. O raciocínio desligado foi mais rápido (rodada de 2,1 s), mas o passo com autonomia deixou de chamar as tools, respondeu sobre o PIX errado e escreveu o próprio raciocínio na fala. Uma fala também repetiu as 72 horas depois da liberação. Por isso ficou de fora. A avaliação oficial com `low` está na [avaliação](../avaliacao.md): todas as falas rotuladas e todos os cenários (39/39), com a rodada em 2,8 s (p95 6,2 s), contra 3,6 s (p95 6,8 s) na execução anterior com `medium`.
 
 **Prompts versionados no repositório.** Cada chamada registra na telemetria a etapa, o modelo, a versão do prompt, a latência e os tokens.
 

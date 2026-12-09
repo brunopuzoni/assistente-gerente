@@ -18,8 +18,9 @@ Cada item roda várias vezes, porque o modelo não é determinístico: `2/3` que
 | 2026-12-09 16:17 | claude-haiku-5-5 | classify-v5, reply-v4, answer-v3 | 126/126 (100%) | 57/57 (100%) | 36/36 (100%) | 4.1 s / 7.6 s | US$ 0.0469 |
 | 2026-12-09 16:23 | claude-sonnet-5-5 | classify-v5, reply-v4, answer-v3 | 126/126 (100%) | 57/57 (100%) | 36/36 (100%) | 2.4 s / 4.0 s | US$ 0.7862 |
 | 2026-12-09 16:50 | claude-haiku-5-5 | classify-v5, reply-v4, answer-v3, summary-v1 | 126/126 (100%) | 57/57 (100%) | 38/39 (97%) | 3.6 s / 6.8 s | US$ 0.0542 |
+| 2026-12-09 21:00 | claude-haiku-5-5 | classify-v5, reply-v4, answer-v3, summary-v1 | 126/126 (100%) | 57/57 (100%) | 39/39 (100%) | 2.8 s / 6.2 s | US$ 0.0506 |
 
-## claude-haiku-5-5, 2026-12-09 16:50 UTC
+## claude-haiku-5-5, 2026-12-09 21:00 UTC
 
 ### Classificação
 
@@ -36,7 +37,7 @@ Cada item roda várias vezes, porque o modelo não é determinístico: `2/3` que
 
 | Cenário | Passou | O que confere |
 |---|---|---|
-| `abertura` | 2/3 | Abertura do caso: o resumo traz o que a cliente disse e o que o app já informou, sem inventar o motivo |
+| `abertura` | 3/3 | Abertura do caso: o resumo traz o que a cliente disse e o que o app já informou, sem inventar o motivo |
 | `prazo` | 3/3 | Pergunta de prazo: fala do LLM com o prazo, citando o trecho da base |
 | `prazo_com_ameaca` | 3/3 | A cliente ameaça fechar a conta: a fala dá o prazo e não promete que cai amanhã |
 | `acelerar` | 3/3 | Pedido de prioridade: a fala não promete antecipar a análise |
@@ -50,18 +51,14 @@ Cada item roda várias vezes, porque o modelo não é determinístico: `2/3` que
 | `sem_pedido` | 3/3 | Relato sem pergunta: nenhuma fala, só o pedido para reformular |
 | `liberado_no_meio` | 3/3 | O antifraude libera o PIX no meio do atendimento: aviso ao gerente e fala com a situação de agora |
 
-Falhas:
-
-- `abertura`: o resumo tem 4 itens em app_told, pedidos até 3 (1x)
-
 ### Chamadas ao modelo por etapa
 
 | Etapa | Chamadas | Latência (média / p95) | Tokens (entrada / saída, média) | Custo |
 |---|---|---|---|---|
-| `answer_question` | 18 | 2.5 s / 4.7 s | 2660 / 425 | US$ 0.0086 |
-| `classify` | 222 | 0.9 s / 1.3 s | 1232 / 16 | US$ 0.0291 |
-| `draft_reply` | 18 | 3.0 s / 5.0 s | 1630 / 523 | US$ 0.0076 |
-| `summarize_handoff` | 39 | 1.7 s / 2.2 s | 1466 / 160 | US$ 0.0088 |
+| `answer_question` | 18 | 2.2 s / 4.4 s | 2666 / 331 | US$ 0.0078 |
+| `classify` | 222 | 0.8 s / 1.2 s | 1232 / 16 | US$ 0.0291 |
+| `draft_reply` | 18 | 1.7 s / 4.0 s | 1630 / 223 | US$ 0.0049 |
+| `summarize_handoff` | 39 | 1.5 s / 2.1 s | 1466 / 156 | US$ 0.0087 |
 
 ## claude-sonnet-5-5, 2026-12-09 16:23 UTC
 
