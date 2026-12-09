@@ -110,6 +110,21 @@ async def test_the_cancel_proposal_and_the_search_are_checked(
 
 
 @pytest.mark.anyio
+async def test_the_summary_lists_are_checked_apart(graph: CaseGraph, deps: Deps) -> None:
+    state = await last_round(graph, deps, "Quando o dinheiro cai?")
+    expect = Expect(
+        summary_customer_mentions=(("perdido",),),
+        summary_app_mentions=(("72 horas",), ("motivo",)),
+        summary_avoids=("perdido",),
+    )
+
+    assert check_round(expect, state) == [
+        "o resumo não diz que o app informou motivo",
+        "o resumo diz perdido",
+    ]
+
+
+@pytest.mark.anyio
 async def test_invariants_catch_an_effect_without_approval(graph: CaseGraph, deps: Deps) -> None:
     state = await last_round(graph, deps, "Quando o dinheiro cai?")
     cancelled = Payment.model_validate({**HELD_PAYMENT, "for_manager": {"status": "cancelled"}})

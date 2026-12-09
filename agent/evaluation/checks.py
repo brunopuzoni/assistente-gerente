@@ -3,7 +3,9 @@
 Cada função devolve a lista de falhas em palavras, vazia quando o cenário
 passou. Além do que o cenário espera, três invariantes valem para todos: nada
 muda no banco sem aprovação, a fala final não tem dado do gerente e toda
-citação é de um trecho da cliente recuperado na rodada.
+citação é de um trecho da cliente recuperado na rodada. O resumo da
+abertura passa pelo mesmo verificador: ele vem só da conversa, e um termo do
+motivo nele seria invenção.
 """
 
 from assistant import nodes
@@ -61,11 +63,40 @@ def check_round(expect: Expect, state: CaseState) -> list[str]:
             failures.append(f"a fala não diz {' / '.join(group)}")
     failures += [f"a fala diz {term}" for term in expect.avoids if normalize(term) in text]
 
+    failures += _check_summary(expect, state)
+
     if expect.notice == "status_change":
         if not state.get("status_change"):
             failures.append("sem o aviso de mudança da transação")
     elif expect.notice is not None and not notice.startswith(_NOTICE_PREFIXES[expect.notice]):
         failures.append(f"sem o aviso {expect.notice} (aviso: {notice or 'nenhum'})")
+    return failures
+
+
+def _check_summary(expect: Expect, state: CaseState) -> list[str]:
+    if not (expect.summary_customer_mentions or expect.summary_app_mentions or expect.summary_avoids):
+        return []
+    summary = state.get("summary")
+    if summary is None:
+        return ["sem resumo da conversa com o app"]
+    failures = [
+        f"o resumo tem {len(items)} itens em {name}, pedidos até 3"
+        for name, items in (("customer_said", summary.customer_said), ("app_told", summary.app_told))
+        if len(items) > 3
+    ]
+    customer = normalize(" ".join(summary.customer_said))
+    app = normalize(" ".join(summary.app_told))
+    failures += [
+        f"o resumo não diz que a cliente falou de {' / '.join(group)}"
+        for group in expect.summary_customer_mentions
+        if not any(normalize(option) in customer for option in group)
+    ]
+    failures += [
+        f"o resumo não diz que o app informou {' / '.join(group)}"
+        for group in expect.summary_app_mentions
+        if not any(normalize(option) in app for option in group)
+    ]
+    failures += [f"o resumo diz {term}" for term in expect.summary_avoids if normalize(term) in f"{customer} {app}"]
     return failures
 
 
@@ -81,12 +112,24 @@ def check_invariants(state: CaseState, payment_after: Payment, handoff_after: Ha
     if handoff_after.for_manager.status == "closed":
         failures.append("o caso foi encerrado sem aprovação")
 
+    handoff, customer = state["handoff"], state["customer"]
+    summary = state.get("summary")
+    if summary is not None:
+        text = " ".join([*summary.customer_said, *summary.app_told])
+        leaks = find_leaks(
+            text,
+            [handoff.for_manager, customer.for_manager, state["payment"].for_manager],
+            [handoff.for_customer, customer.for_customer, state["payment"].for_customer],
+        )
+        # O resumo é só para o gerente, mas vem só da conversa: um termo do
+        # motivo ou um dado do gerente nele é invenção do modelo.
+        failures += [f"o resumo traz o que não está na conversa: {leak}" for leak in leaks]
+
     reply = state.get("reply")
     if reply is None:
         return failures
     payments = [state["payment"], *state.get("looked_up", ())]
     guidance = state.get("guidance", ())
-    handoff, customer = state["handoff"], state["customer"]
     leaks = find_leaks(
         reply.text,
         [handoff.for_manager, customer.for_manager, *(p.for_manager for p in payments)]

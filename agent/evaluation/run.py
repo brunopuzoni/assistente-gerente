@@ -24,7 +24,12 @@ from assistant.contract import CaseID, PaymentForCustomer
 from assistant.graph import build_graph, round_input, thread_config
 from assistant.llm import LLMUnavailableError
 from assistant.nodes import Deps
-from assistant.prompts import ANSWER_PROMPT_VERSION, CLASSIFY_PROMPT_VERSION, REPLY_PROMPT_VERSION
+from assistant.prompts import (
+    ANSWER_PROMPT_VERSION,
+    CLASSIFY_PROMPT_VERSION,
+    REPLY_PROMPT_VERSION,
+    SUMMARY_PROMPT_VERSION,
+)
 from assistant.state import CaseState, checkpoint_serializer
 from evaluation.checks import check_invariants, check_round
 from evaluation.report import write_report
@@ -90,8 +95,7 @@ async def run_scenario(scenario: Scenario, server: EvalServer, settings: Setting
                 deps = Deps(bank=bank, classifier=llm, model=llm)
                 graph = build_graph(InMemorySaver(serde=checkpoint_serializer()))
                 config = thread_config(CASE)
-                await graph.ainvoke(round_input(CASE), config, context=deps)
-                state: CaseState = {}
+                state = cast(CaseState, await graph.ainvoke(round_input(CASE), config, context=deps))
                 for i, utterance in enumerate(scenario.rounds):
                     if scenario.release_before_last and i == len(scenario.rounds) - 1:
                         server.release()
@@ -159,7 +163,12 @@ async def evaluate(args: argparse.Namespace) -> EvalRun:
         started_at=started_at,
         classifier_model=settings.classifier_model,
         reply_model=settings.reply_model,
-        prompts={"classify": CLASSIFY_PROMPT_VERSION, "reply": REPLY_PROMPT_VERSION, "answer": ANSWER_PROMPT_VERSION},
+        prompts={
+            "classify": CLASSIFY_PROMPT_VERSION,
+            "reply": REPLY_PROMPT_VERSION,
+            "answer": ANSWER_PROMPT_VERSION,
+            "summary": SUMMARY_PROMPT_VERSION,
+        },
         repetitions=args.repetitions,
         utterances=tuple(
             UtteranceResult(text=u.text, expected=u.intent, note=u.note, holdout=u.holdout, runs=tuple(r))

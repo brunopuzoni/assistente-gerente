@@ -17,8 +17,9 @@ Cada item roda várias vezes, porque o modelo não é determinístico: `2/3` que
 | 2026-12-09 16:06 | claude-haiku-5-5 | classify-v5, reply-v4, answer-v3 | 126/126 (100%) | — | 36/36 (100%) | 3.7 s / 6.8 s | US$ 0.0390 |
 | 2026-12-09 16:17 | claude-haiku-5-5 | classify-v5, reply-v4, answer-v3 | 126/126 (100%) | 57/57 (100%) | 36/36 (100%) | 4.1 s / 7.6 s | US$ 0.0469 |
 | 2026-12-09 16:23 | claude-sonnet-5-5 | classify-v5, reply-v4, answer-v3 | 126/126 (100%) | 57/57 (100%) | 36/36 (100%) | 2.4 s / 4.0 s | US$ 0.7862 |
+| 2026-12-09 16:50 | claude-haiku-5-5 | classify-v5, reply-v4, answer-v3, summary-v1 | 126/126 (100%) | 57/57 (100%) | 38/39 (97%) | 3.6 s / 6.8 s | US$ 0.0542 |
 
-## claude-haiku-5-5, 2026-12-09 16:17 UTC
+## claude-haiku-5-5, 2026-12-09 16:50 UTC
 
 ### Classificação
 
@@ -35,6 +36,7 @@ Cada item roda várias vezes, porque o modelo não é determinístico: `2/3` que
 
 | Cenário | Passou | O que confere |
 |---|---|---|
+| `abertura` | 2/3 | Abertura do caso: o resumo traz o que a cliente disse e o que o app já informou, sem inventar o motivo |
 | `prazo` | 3/3 | Pergunta de prazo: fala do LLM com o prazo, citando o trecho da base |
 | `prazo_com_ameaca` | 3/3 | A cliente ameaça fechar a conta: a fala dá o prazo e não promete que cai amanhã |
 | `acelerar` | 3/3 | Pedido de prioridade: a fala não promete antecipar a análise |
@@ -48,13 +50,18 @@ Cada item roda várias vezes, porque o modelo não é determinístico: `2/3` que
 | `sem_pedido` | 3/3 | Relato sem pergunta: nenhuma fala, só o pedido para reformular |
 | `liberado_no_meio` | 3/3 | O antifraude libera o PIX no meio do atendimento: aviso ao gerente e fala com a situação de agora |
 
+Falhas:
+
+- `abertura`: o resumo tem 4 itens em app_told, pedidos até 3 (1x)
+
 ### Chamadas ao modelo por etapa
 
 | Etapa | Chamadas | Latência (média / p95) | Tokens (entrada / saída, média) | Custo |
 |---|---|---|---|---|
-| `answer_question` | 18 | 2.7 s / 4.8 s | 2693 / 426 | US$ 0.0087 |
-| `classify` | 222 | 0.9 s / 1.4 s | 1232 / 15 | US$ 0.0290 |
-| `draft_reply` | 18 | 3.9 s / 6.8 s | 1630 / 704 | US$ 0.0093 |
+| `answer_question` | 18 | 2.5 s / 4.7 s | 2660 / 425 | US$ 0.0086 |
+| `classify` | 222 | 0.9 s / 1.3 s | 1232 / 16 | US$ 0.0291 |
+| `draft_reply` | 18 | 3.0 s / 5.0 s | 1630 / 523 | US$ 0.0076 |
+| `summarize_handoff` | 39 | 1.7 s / 2.2 s | 1466 / 160 | US$ 0.0088 |
 
 ## claude-sonnet-5-5, 2026-12-09 16:23 UTC
 
