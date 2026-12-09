@@ -41,6 +41,8 @@ class Round:
     state: CaseState
     # A ação que espera a aprovação do gerente, quando o grafo pausou.
     proposal: Proposal | None
+    # O span da rodada, para quem mostra o trace ao gerente.
+    span_context: SpanContext
 
     @property
     def ended(self) -> bool:
@@ -139,17 +141,7 @@ class Attendance:
         return (await self.state())["handoff"]
 
     def rate(self, *, useful: bool) -> Rating:
-        """O feedback do gerente sobre a última fala sugerida, uma vez por fala."""
-        if self.last_reply is None:
-            return "no_reply"
-        if self.last_reply.rated:
-            return "already_rated"
-        last = self.last_reply
-        sent = telemetry.record_feedback(
-            last.span_context, useful=useful, source=last.reply.source, prompt_version=last.reply.prompt_version
-        )
-        last.rated = True
-        return "sent" if sent else "telemetry_off"
+        return rate(self.last_reply, useful=useful)
 
     async def _ensure_idle(self) -> None:
         # Uma rodada nova começa o grafo do início: descartaria a proposta sem
@@ -176,11 +168,32 @@ class Attendance:
             # depois de uma fala sem sugestão cairia na fala de antes.
             self.last_reply = None
         interrupts = out.get("__interrupt__")
-        return Round(state=cast(CaseState, out), proposal=interrupts[0].value if interrupts else None)
+        return Round(
+            state=cast(CaseState, out),
+            proposal=interrupts[0].value if interrupts else None,
+            span_context=span.get_span_context(),
+        )
 
     @property
     def _config(self) -> RunnableConfig:
         return thread_config(self.case_id)
+
+
+def rate(last: LastReply | None, *, useful: bool) -> Rating:
+    """O feedback do gerente sobre a última fala sugerida, uma vez por fala.
+
+    Não precisa do grafo nem do banco: quem guarda o LastReply avalia sem
+    abrir conexão.
+    """
+    if last is None:
+        return "no_reply"
+    if last.rated:
+        return "already_rated"
+    sent = telemetry.record_feedback(
+        last.span_context, useful=useful, source=last.reply.source, prompt_version=last.reply.prompt_version
+    )
+    last.rated = True
+    return "sent" if sent else "telemetry_off"
 
 
 def _action_dropped(next_nodes: tuple[str, ...], interrupts: tuple[object, ...]) -> bool:
