@@ -46,6 +46,7 @@ async def test_a_proposal_waits_for_the_manager_across_instances(graph: CaseGrap
 
 
 NEW_ROUNDS: dict[str, Callable[[Attendance], Awaitable[Round]]] = {
+    "open": lambda a: a.open(),
     "say": lambda a: a.say(QUESTION),
     "refresh": lambda a: a.refresh(),
     "close": lambda a: a.close(CloseRequest(resolution="payment_kept", notes="Notas.")),
@@ -118,6 +119,9 @@ async def test_a_dropped_action_blocks_new_rounds_until_resumed(graph: CaseGraph
         assert await session.stalled()
         with pytest.raises(ActionStalledError):
             await session.say(QUESTION)
+        # Reabrir o caso também é uma rodada nova, e descartaria a ação.
+        with pytest.raises(ActionStalledError):
+            await session.open()
 
         out = await session.resume()
 

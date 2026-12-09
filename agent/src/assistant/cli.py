@@ -188,12 +188,18 @@ class Session:
         """Abre o atendimento, ou retoma de onde parou, e conversa até /sair."""
         if await self._resume_pending():
             return
-        # A abertura não pega BankError: um caso que não existe encerra o CLI.
-        out = await self.attendance.open()
-        self.show(_facts(out.state))
-        if out.read_only:
-            self.show("\nEste atendimento já está encerrado.")
-            return
+        if await self.attendance.stalled():
+            # A abertura é uma rodada nova e descartaria a ação caída: os
+            # fatos vêm do checkpoint, e o gerente retoma antes de seguir.
+            self.show(_facts(await self.attendance.state()))
+            self.show(STALLED_NOTICE)
+        else:
+            # A abertura não pega BankError: um caso que não existe encerra o CLI.
+            out = await self.attendance.open()
+            self.show(_facts(out.state))
+            if out.read_only:
+                self.show("\nEste atendimento já está encerrado.")
+                return
         self.show(f"\n{HELP}")
         while (line := await self.ask("\n> ")) is not None:
             text = line.strip()
@@ -241,13 +247,10 @@ class Session:
 
     async def _resume_pending(self) -> bool:
         """Um atendimento interrompido volta para a pergunta em aberto, antes de qualquer fala."""
-        pending = await self.attendance.pending()
-        if pending.proposal is not None:
-            self.show("Este atendimento tem uma ação esperando a sua aprovação.")
-            return await self._step(self.attendance.resume)
-        if pending.stalled:
-            self.show(STALLED_NOTICE)
-        return False
+        if (await self.attendance.pending()).proposal is None:
+            return False
+        self.show("Este atendimento tem uma ação esperando a sua aprovação.")
+        return await self._step(self.attendance.resume)
 
     async def _step(self, run: Callable[[], Awaitable[Round]]) -> bool:
         """Roda uma rodada e, a cada pausa, pede a aprovação e retoma."""

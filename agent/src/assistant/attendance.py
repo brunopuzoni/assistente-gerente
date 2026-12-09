@@ -90,7 +90,12 @@ class Attendance:
         return (await self.pending()).stalled
 
     async def open(self) -> Round:
-        """Abre o atendimento: lê o caso e resume a conversa com o app."""
+        """Abre o atendimento: lê o caso e resume a conversa com o app.
+
+        Ao reabrir um caso com algo pendente, quem chama mostra o state()
+        do checkpoint: a abertura também é uma rodada nova.
+        """
+        await self._ensure_idle()
         return await self._invoke(round_input(self.case_id), "open")
 
     async def refresh(self) -> Round:
@@ -124,10 +129,14 @@ class Attendance:
             raise NothingToResumeError("Não há ação para retomar.")
         return await self._invoke(None, "resume")
 
+    async def state(self) -> CaseState:
+        """O estado da última rodada, lido do checkpoint, sem rodada nova."""
+        snapshot = await self.graph.aget_state(self._config)
+        return cast(CaseState, snapshot.values)
+
     async def conversation(self) -> Handoff:
         """A conversa não muda no atendimento: vem do checkpoint, sem rodada."""
-        snapshot = await self.graph.aget_state(self._config)
-        return cast(Handoff, snapshot.values["handoff"])
+        return (await self.state())["handoff"]
 
     def rate(self, *, useful: bool) -> Rating:
         """O feedback do gerente sobre a última fala sugerida, uma vez por fala."""
