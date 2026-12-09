@@ -34,7 +34,7 @@ from assistant.contract import (
     PaymentID,
     RecordResult,
 )
-from assistant.llm import Intent
+from assistant.llm import HandoffSummary, Intent
 
 
 class _Model(BaseModel):
@@ -102,6 +102,10 @@ class CaseState(TypedDict, total=False):
     # Contexto do caso, carregado na primeira rodada.
     handoff: Handoff
     customer: Customer
+    # O resumo da conversa com o app, gerado uma vez na abertura. Sem ele (o
+    # LLM fora do ar), o CLI mostra a conversa inteira, e uma rodada vazia
+    # depois tenta de novo.
+    summary: HandoffSummary | None
     # Relida a cada rodada: o antifraude pode liberar a transação no meio
     # do atendimento.
     payment: Payment

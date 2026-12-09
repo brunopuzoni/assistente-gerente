@@ -3,7 +3,7 @@ from typing import Any
 import pytest
 
 from assistant.contract import CancelResult, Customer, Guidance, Handoff, Payment, PaymentForCustomer, RecordResult
-from assistant.llm import INTENTS, LLMUnavailableError, NoLanguageModel
+from assistant.llm import INTENTS, HandoffSummary, LLMUnavailableError, NoLanguageModel
 from assistant.state import (
     CancelProposal,
     CaseState,
@@ -41,6 +41,7 @@ def test_serializer_allows_every_model_in_the_state() -> None:
         Customer,
         Payment,
         Guidance,
+        HandoffSummary,
         CloseRequest,
         SuggestedReply,
         CancelProposal,

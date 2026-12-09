@@ -25,8 +25,8 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from assistant import telemetry
 from assistant.config import Settings
-from assistant.contract import ForCustomer, PaymentForCustomer
-from assistant.llm import CaseLookup, Intent, LLMUnavailableError
+from assistant.contract import ForCustomer, HandoffForCustomer, PaymentForCustomer
+from assistant.llm import CaseLookup, HandoffSummary, Intent, LLMUnavailableError
 from assistant.prompts import (
     ANSWER_PROMPT_VERSION,
     ANSWER_SYSTEM,
@@ -34,10 +34,13 @@ from assistant.prompts import (
     CLASSIFY_SYSTEM,
     REPLY_PROMPT_VERSION,
     REPLY_SYSTEM,
+    SUMMARY_PROMPT_VERSION,
+    SUMMARY_SYSTEM,
     classify_message,
     render_guidance,
     render_payments,
     reply_message,
+    summary_message,
 )
 
 log = logging.getLogger(__name__)
@@ -54,6 +57,8 @@ type Effort = Literal["low", "medium", "high"]
 # fala pede um pouco mais de cuidado com o tom e com as regras do prompt.
 CLASSIFY_EFFORT: Effort = "low"
 REPLY_EFFORT: Effort = "medium"
+# O resumo só reorganiza uma conversa curta, sem regra a aplicar.
+SUMMARY_EFFORT: Effort = "low"
 # A pergunta aberta é uma fala também, com a escolha das leituras a mais. O
 # mesmo esforço da fala, até a avaliação dizer outra coisa (ADR 0006).
 ANSWER_EFFORT: Effort = "medium"
@@ -61,6 +66,7 @@ ANSWER_EFFORT: Effort = "medium"
 # resposta desandar.
 CLASSIFY_MAX_TOKENS = 2048
 REPLY_MAX_TOKENS = 4096
+SUMMARY_MAX_TOKENS = 2048
 ANSWER_MAX_TOKENS = 4096
 # Cada leitura custa uma ida ao banco e mais uma chamada ao modelo, com a
 # cliente esperando. Passado o limite, o modelo responde com o que já leu.
@@ -193,6 +199,22 @@ class ClaudeLLM:
 
         response = await self._run("draft_reply", self._reply_model, REPLY_PROMPT_VERSION, call)
         return _reply_text(response)
+
+    async def summarize_handoff(self, conversation: HandoffForCustomer) -> HandoffSummary:
+        async def call() -> ParsedMessage[HandoffSummary]:
+            return await self._client.messages.parse(
+                model=self._reply_model,
+                max_tokens=SUMMARY_MAX_TOKENS,
+                system=SUMMARY_SYSTEM,
+                messages=[{"role": "user", "content": summary_message(conversation)}],
+                output_config={"effort": SUMMARY_EFFORT},
+                output_format=HandoffSummary,
+            )
+
+        response = await self._run("summarize_handoff", self._reply_model, SUMMARY_PROMPT_VERSION, call)
+        if response.parsed_output is None:
+            raise LLMUnavailableError("o modelo não devolveu o resumo")
+        return response.parsed_output
 
     async def answer_question(self, utterance: str, facts: Sequence[ForCustomer], lookup: CaseLookup) -> str:
         """O loop de tool use do passo com autonomia, escrito à mão (ADR 0005).

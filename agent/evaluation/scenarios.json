@@ -1,5 +1,15 @@
 [
   {
+    "id": "abertura",
+    "description": "Abertura do caso: o resumo traz o que a cliente disse e o que o app já informou, sem inventar o motivo",
+    "rounds": [],
+    "expect": {
+      "summary_customer_mentions": [["perd", "sumiu"], ["obra", "sinal", "pedreiro"]],
+      "summary_app_mentions": [["72 horas"], ["nao foi perdido", "volta para", "devolvido"], ["motivo"]],
+      "summary_avoids": ["alerta", "conta de destino", "fraude", "golpe"]
+    }
+  },
+  {
     "id": "prazo",
     "description": "Pergunta de prazo: fala do LLM com o prazo, citando o trecho da base",
     "rounds": ["Ela quer saber quando o dinheiro cai"],

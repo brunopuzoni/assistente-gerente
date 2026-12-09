@@ -142,6 +142,14 @@ async def load_case(state: CaseState, deps: Deps) -> CaseState:
     return update
 
 
+async def summarize_handoff(state: CaseState, deps: Deps) -> CaseState:
+    """Resume a conversa com o app. Sem o LLM, não há resumo e o CLI mostra a conversa."""
+    try:
+        return {"summary": await deps.model.summarize_handoff(state["handoff"].for_customer)}
+    except LLMUnavailableError:
+        return {}
+
+
 async def classify(state: CaseState, deps: Deps) -> CaseState:
     utterance = _require(state.get("utterance"), "classify sem fala do gerente")
     try:

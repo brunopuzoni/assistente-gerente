@@ -41,11 +41,17 @@ INTENT_ROUTES: dict[Intent, str] = {
 
 
 def route_round(state: CaseState) -> str:
-    """A abertura do caso termina aqui: o gerente lê os fatos carregados."""
+    """Uma rodada sem fala é a abertura, ou o /fatos: o gerente lê os fatos carregados.
+
+    O resumo da conversa com o app sai uma vez, num caso aberto. Se o LLM
+    falhou na abertura, a próxima rodada vazia tenta de novo.
+    """
     if state.get("close") is not None:
         return "propose_record"
     if state.get("utterance"):
         return "classify"
+    if state.get("summary") is None and state["handoff"].for_manager.status == "open":
+        return "summarize_handoff"
     return END
 
 
@@ -79,6 +85,7 @@ def build_graph(checkpointer: BaseCheckpointSaver[str]) -> CaseGraph:
     g = StateGraph(CaseState, context_schema=Deps)
     g.add_node("start_round", _traced("start_round", nodes.start_round))
     g.add_node("load_case", _traced("load_case", _with_deps(nodes.load_case)))
+    g.add_node("summarize_handoff", _traced("summarize_handoff", _with_deps(nodes.summarize_handoff)))
     g.add_node("classify", _traced("classify", _with_deps(nodes.classify)))
     g.add_node("fetch_guidance", _traced("fetch_guidance", _with_deps(nodes.fetch_guidance)))
     g.add_node("draft_reply", _traced("draft_reply", _with_deps(nodes.draft_reply)))
@@ -93,7 +100,8 @@ def build_graph(checkpointer: BaseCheckpointSaver[str]) -> CaseGraph:
 
     g.add_edge(START, "start_round")
     g.add_edge("start_round", "load_case")
-    g.add_conditional_edges("load_case", route_round, ["classify", "propose_record", END])
+    g.add_conditional_edges("load_case", route_round, ["summarize_handoff", "classify", "propose_record", END])
+    g.add_edge("summarize_handoff", END)
     direct = sorted({route for intent, route in INTENT_ROUTES.items() if intent not in nodes.GUIDANCE_QUERIES})
     g.add_conditional_edges("classify", route_by_intent, [*direct, "fetch_guidance", END])
     after_guidance = sorted({INTENT_ROUTES[intent] for intent in nodes.GUIDANCE_QUERIES})

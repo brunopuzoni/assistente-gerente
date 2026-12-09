@@ -6,8 +6,9 @@ import pytest
 from langgraph.types import Command
 from mcp import Client
 
-from assistant.bank import BankClient
+from assistant.bank import BankClient, UnavailableError
 from assistant.cli import STALLED_NOTICE, Session, format_facts, main, read_line
+from assistant.contract import CaseID, Handoff
 from assistant.graph import CaseGraph, round_input, thread_config
 from assistant.nodes import REJECTED_NOTICE, Deps
 from tests.fake_server import FakeData, build_server
@@ -54,7 +55,7 @@ async def test_manager_facts_stay_out_of_the_customer_block(bank: BankClient) ->
     customer = await bank.get_customer(handoff.for_manager.customer_id)
     payment = await bank.get_payment(handoff.for_manager.payment_id)
 
-    customer_block, manager_block = format_facts(handoff, customer, payment).split("Só para o gerente:")
+    customer_block, manager_block = format_facts(handoff, customer, payment, None).split("Só para o gerente:")
 
     assert "Em análise" in customer_block
     assert "Alertas registrados na conta de destino" not in customer_block
@@ -67,6 +68,30 @@ async def test_opening_shows_the_facts_and_a_question_gets_a_reply(graph: CaseGr
 
     assert "Pode ser dito à cliente:" in terminal.output
     assert "Fala sugerida (assistente):" in terminal.output
+
+
+@pytest.mark.anyio
+async def test_the_opening_shows_the_summary_and_the_conversation_on_request(graph: CaseGraph, deps: Deps) -> None:
+    terminal = await talk(graph, deps, "/conversa", "/sair")
+    opening, conversation = terminal.lines[0], terminal.lines[2]
+
+    assert "A cliente disse:\n    - Teme ter perdido o dinheiro" in opening
+    assert "O app já informou:\n    - A análise termina em até 72 horas" in opening
+    assert "Conversa com o app" not in opening
+    assert conversation.startswith("Conversa com o app (")
+    assert "App:" in conversation
+
+
+@pytest.mark.anyio
+async def test_without_a_summary_the_opening_shows_the_whole_conversation(
+    graph: CaseGraph, deps: Deps, model: FakeLanguageModel
+) -> None:
+    model.summarize_down = True
+
+    terminal = await talk(graph, deps, "/sair")
+
+    assert "Resumo da conversa" not in terminal.lines[0]
+    assert "Conversa com o app (" in terminal.lines[0]
 
 
 @pytest.mark.anyio
@@ -108,7 +133,7 @@ async def test_cancel_runs_once_after_the_manager_says_yes(graph: CaseGraph, dep
     terminal = await talk(graph, deps, "Ela quer cancelar", "sim")
 
     assert "Proposta: cancelar o PIX" in terminal.output
-    assert "Transação cancelada." in terminal.output
+    assert terminal.lines[-1] == "Aviso: Transação cancelada."
     assert len(data.effects("cancel_held_payment")) == 1
 
 
@@ -117,7 +142,8 @@ async def test_cancel_runs_once_after_the_manager_says_yes(graph: CaseGraph, dep
 async def test_anything_but_yes_discards_the_cancel(graph: CaseGraph, deps: Deps, data: FakeData, reply: str) -> None:
     terminal = await talk(graph, deps, "Ela quer cancelar", reply)
 
-    assert REJECTED_NOTICE in terminal.output
+    # A fala e as fontes da proposta já estavam na tela: a resposta traz só o desfecho.
+    assert terminal.lines[-1] == f"Aviso: {REJECTED_NOTICE}"
     assert data.effects("cancel_held_payment") == []
 
 
@@ -181,6 +207,36 @@ async def test_a_dropped_action_blocks_new_rounds_until_retried(graph: CaseGraph
     assert "Transação cancelada. (Resultado de uma tentativa anterior" in terminal.output
     keys = {c["idempotency_key"] for c in data.effects("cancel_held_payment")}
     assert len(keys) == 1
+
+
+class FlakyHandoffBank(BankClient):
+    """A primeira leitura do handoff falha, como o servidor fora do ar."""
+
+    def __init__(self, client: Client) -> None:
+        super().__init__(client)
+        self.failed = False
+
+    async def get_handoff(self, case_id: CaseID) -> Handoff:
+        if not self.failed:
+            self.failed = True
+            raise UnavailableError("servidor fora do ar")
+        return await super().get_handoff(case_id)
+
+
+@pytest.mark.anyio
+async def test_a_round_dropped_before_the_action_is_not_a_stalled_action(
+    graph: CaseGraph, deps: Deps, data: FakeData
+) -> None:
+    async with Client(build_server(data), cache=None) as client:
+        flaky = Deps(bank=FlakyHandoffBank(client), classifier=deps.classifier, model=deps.model)
+        with pytest.raises(UnavailableError):
+            await graph.ainvoke(round_input(CASE), thread_config(CASE), context=flaky)
+
+        terminal = await talk(graph, flaky, "/retomar", "/sair")
+
+    assert STALLED_NOTICE not in terminal.lines
+    assert "Pode ser dito à cliente:" in terminal.output
+    assert "Não há ação para retomar." in terminal.lines
 
 
 @pytest.mark.anyio

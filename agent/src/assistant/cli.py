@@ -35,7 +35,7 @@ from assistant.contract import (
 )
 from assistant.formatting import format_brl, format_dt
 from assistant.graph import CaseGraph, build_graph, round_input, sqlite_checkpointer, thread_config
-from assistant.llm import NoLanguageModel
+from assistant.llm import HandoffSummary, NoLanguageModel
 from assistant.nodes import Deps
 from assistant.state import CancelProposal, CaseState, CloseRequest, Proposal, RecordProposal, SuggestedReply
 
@@ -48,6 +48,7 @@ RESOLUTION_LABELS = dict(RESOLUTIONS.values())
 
 HELP = """Digite o que a cliente perguntou ou pediu, numa frase. Comandos:
   /fatos     mostra de novo os fatos do atendimento
+  /conversa  mostra a conversa da cliente com o app, mensagem a mensagem
   /encerrar  registra o desfecho e encerra o caso
   /retomar   repete uma ação aprovada que não terminou
   /util      avalia a última fala sugerida como útil
@@ -65,8 +66,12 @@ type Ask = Callable[[str], Awaitable[str | None]]
 type Show = Callable[[str], None]
 
 
-def format_facts(handoff: Handoff, customer: Customer, payment: Payment) -> str:
-    """Os fatos do caso, separados pela audiência que pode ouvi-los."""
+def format_facts(handoff: Handoff, customer: Customer, payment: Payment, summary: HandoffSummary | None) -> str:
+    """Os fatos do caso, separados pela audiência que pode ouvi-los.
+
+    A conversa com o app vem resumida. Sem resumo, ela vem inteira: o gerente
+    nunca abre o caso sem saber o que a cliente já ouviu.
+    """
     c, p = customer.for_customer, payment.for_customer
     lines = [
         f"Atendimento {handoff.id}",
@@ -86,19 +91,37 @@ def format_facts(handoff: Handoff, customer: Customer, payment: Payment) -> str:
     ]
     if payment.for_manager.hold_reason is not None:
         lines.append(f"  Motivo da retenção: {payment.for_manager.hold_reason}")
-    lines += ["", f"Conversa com o app ({len(handoff.for_customer.messages)} mensagens):"]
+    if summary is None:
+        return "\n".join([*lines, "", format_conversation(handoff)])
+    lines += ["", "Resumo da conversa com o app (/conversa mostra a conversa inteira):", "  A cliente disse:"]
+    lines += [f"    - {item}" for item in summary.customer_said]
+    lines.append("  O app já informou:")
+    lines += [f"    - {item}" for item in summary.app_told] or ["    - nada"]
+    return "\n".join(lines)
+
+
+def format_conversation(handoff: Handoff) -> str:
+    lines = [f"Conversa com o app ({len(handoff.for_customer.messages)} mensagens):"]
     for m in handoff.for_customer.messages:
         author = "Cliente" if m.author == "customer" else "App"
         lines.append(f"  [{m.sent_at:%H:%M}] {author}: {m.text}")
     return "\n".join(lines)
 
 
-def format_round(state: CaseState) -> str:
-    """O resultado de uma rodada: a fala sugerida, as fontes, o aviso e o briefing."""
+def format_round(state: CaseState, *, after_approval: bool = False) -> str:
+    """O resultado de uma rodada: a fala sugerida, as fontes, o aviso e o briefing.
+
+    Depois da resposta a uma aprovação, só o aviso: a fala e as fontes da
+    proposta continuam no estado, mas o gerente acabou de vê-las.
+    """
     lines: list[str] = []
     status_change = state.get("status_change")
     if status_change:
         lines.append(f"Atenção: {status_change}")
+    if after_approval:
+        if notice := state.get("notice"):
+            lines.append(f"Aviso: {notice}")
+        return "\n".join(lines)
     guidance = state.get("guidance", ())
     reply = state.get("reply")
     if reply is not None:
@@ -176,7 +199,7 @@ class Session:
             return
         # A abertura não pega BankError: um caso que não existe encerra o CLI.
         out = await self._invoke(round_input(self.case_id), "open")
-        self.show(format_facts(out["handoff"], out["customer"], out["payment"]))
+        self.show(format_facts(out["handoff"], out["customer"], out["payment"], out.get("summary")))
         if out["handoff"].for_manager.status == "closed":
             self.show("\nEste atendimento já está encerrado.")
             return
@@ -208,7 +231,11 @@ class Session:
                     return False
                 if status_change := out.get("status_change"):
                     self.show(f"Atenção: {status_change}")
-                self.show(format_facts(out["handoff"], out["customer"], out["payment"]))
+                self.show(format_facts(out["handoff"], out["customer"], out["payment"], out.get("summary")))
+            case "/conversa":
+                # A conversa não muda no atendimento: vem do checkpoint, sem rodada.
+                snapshot = await self.graph.aget_state(self._config)
+                self.show(format_conversation(snapshot.values["handoff"]))
             case "/retomar":
                 if not stalled:
                     self.show("Não há ação para retomar.")
@@ -232,7 +259,7 @@ class Session:
         if snapshot.interrupts:
             self.show("Este atendimento tem uma ação esperando a sua aprovação.")
             return await self._step(None, "resume")
-        if snapshot.next:
+        if _action_dropped(snapshot.next, snapshot.interrupts):
             self.show(STALLED_NOTICE)
         return False
 
@@ -251,7 +278,7 @@ class Session:
                 if await self._stalled():
                     self.show(STALLED_NOTICE)
                 return False
-            if summary := format_round(out):
+            if summary := format_round(out, after_approval=isinstance(pending, Command)):
                 self.show(summary)
             interrupts = out.get("__interrupt__")
             if not interrupts:
@@ -317,13 +344,19 @@ class Session:
             return None
 
     async def _stalled(self) -> bool:
-        """O grafo parou no meio de um passo, sem pausa para aprovação: a ação caiu."""
+        """A ação aprovada caiu no meio: o grafo parou no nó act, sem pausa para aprovação."""
         snapshot = await self.graph.aget_state(self._config)
-        return bool(snapshot.next) and not snapshot.interrupts
+        return _action_dropped(snapshot.next, snapshot.interrupts)
 
     @property
     def _config(self) -> RunnableConfig:
         return thread_config(self.case_id)
+
+
+def _action_dropped(next_nodes: tuple[str, ...], interrupts: tuple[object, ...]) -> bool:
+    # Só o act tem efeito no banco. Uma rodada que caiu antes dele, numa
+    # leitura ou no LLM, não deixa nada pela metade: a próxima a substitui.
+    return "act" in next_nodes and not interrupts
 
 
 def valid_utf8(text: str) -> str:

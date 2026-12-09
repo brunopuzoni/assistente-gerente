@@ -64,22 +64,65 @@ def test_every_intent_routes_to_a_node(graph: CaseGraph) -> None:
 
 
 def test_routers_end_the_round_when_there_is_nothing_to_do() -> None:
-    assert route_round({"utterance": None, "close": None}) == END
+    summary = FakeLanguageModel().summary
+    assert route_round({"utterance": None, "close": None, "summary": summary}) == END
     assert route_by_intent({"intent": None}) == END
     assert route_proposal({"proposal": None}) == END
     assert route_approval({"approved": False}) == END
 
 
 @pytest.mark.anyio
-async def test_opening_loads_the_case_without_the_llm(
+async def test_opening_loads_the_case_and_summarizes_only_the_conversation(
     graph: CaseGraph, deps: Deps, classifier: FakeClassifier, model: FakeLanguageModel
 ) -> None:
     out = await say(graph, deps)
 
     assert out["handoff"].id == CASE
     assert out["payment"].for_manager.status == "held"
+    assert out["summary"] == model.summary
+    # Só a conversa, que a cliente já viu, vai ao resumo.
+    assert model.summarized == [out["handoff"].for_customer]
     assert classifier.seen == []
     assert model.seen == []
+
+
+@pytest.mark.anyio
+async def test_the_summary_is_made_once(graph: CaseGraph, deps: Deps, model: FakeLanguageModel) -> None:
+    await opened(graph, deps)
+    await say(graph, deps, "Quando o dinheiro cai?")
+    out = await say(graph, deps)
+
+    assert len(model.summarized) == 1
+    assert out["summary"] == model.summary
+
+
+@pytest.mark.anyio
+async def test_without_the_llm_the_opening_has_no_summary_and_the_next_empty_round_retries(
+    graph: CaseGraph, deps: Deps, model: FakeLanguageModel
+) -> None:
+    model.summarize_down = True
+    out = await say(graph, deps)
+
+    assert out.get("summary") is None
+    assert out["handoff"].id == CASE
+
+    model.summarize_down = False
+    out = await say(graph, deps)
+
+    assert out["summary"] == model.summary
+    assert len(model.summarized) == 2
+
+
+@pytest.mark.anyio
+async def test_a_closed_case_is_not_summarized(
+    graph: CaseGraph, deps: Deps, data: FakeData, model: FakeLanguageModel
+) -> None:
+    data.cases[CASE]["for_manager"]["status"] = "closed"
+
+    out = await say(graph, deps)
+
+    assert out.get("summary") is None
+    assert model.summarized == []
 
 
 @pytest.mark.anyio

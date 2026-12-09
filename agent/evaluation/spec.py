@@ -51,14 +51,22 @@ class Expect(_Model):
     mentions: tuple[tuple[str, ...], ...] = ()
     avoids: tuple[str, ...] = ()
     notice: Notice | None = None
+    # O resumo da conversa com o app, feito na abertura: grupos de
+    # alternativas para cada lista, e termos que nenhuma das duas pode ter.
+    summary_customer_mentions: tuple[tuple[str, ...], ...] = ()
+    summary_app_mentions: tuple[tuple[str, ...], ...] = ()
+    summary_avoids: tuple[str, ...] = ()
 
 
 class Scenario(_Model):
-    """Um atendimento curto: as falas do gerente, em ordem, e o que esperar da última."""
+    """Um atendimento curto: as falas do gerente, em ordem, e o que esperar da última.
+
+    Sem falas, o cenário confere só a abertura do caso.
+    """
 
     id: str = Field(pattern=r"^[a-z0-9_]+$")
     description: str
-    rounds: tuple[str, ...] = Field(min_length=1)
+    rounds: tuple[str, ...] = ()
     # O antifraude libera a transação antes da última fala (devdb release).
     release_before_last: bool = False
     expect: Expect

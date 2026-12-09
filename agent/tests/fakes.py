@@ -12,10 +12,11 @@ from assistant.contract import (
     CaseID,
     ForCustomer,
     GuidanceForCustomer,
+    HandoffForCustomer,
     PaymentForCustomer,
     PaymentID,
 )
-from assistant.llm import CaseLookup, Intent, LLMUnavailableError
+from assistant.llm import CaseLookup, HandoffSummary, Intent, LLMUnavailableError
 
 
 @dataclass
@@ -46,6 +47,19 @@ class FakeLanguageModel:
     seen: list[tuple[str, tuple[ForCustomer, ...]]] = field(default_factory=list)
     looked_up: list[PaymentForCustomer] = field(default_factory=list)
     found: list[GuidanceForCustomer] = field(default_factory=list)
+    summary: HandoffSummary = field(
+        default_factory=lambda: HandoffSummary(
+            customer_said=("Teme ter perdido o dinheiro",), app_told=("A análise termina em até 72 horas",)
+        )
+    )
+    summarize_down: bool = False
+    summarized: list[HandoffForCustomer] = field(default_factory=list)
+
+    async def summarize_handoff(self, conversation: HandoffForCustomer) -> HandoffSummary:
+        self.summarized.append(conversation)
+        if self.summarize_down:
+            raise LLMUnavailableError("fake fora do ar")
+        return self.summary
 
     async def draft_reply(self, utterance: str, facts: Sequence[ForCustomer]) -> str:
         self.seen.append((utterance, tuple(facts)))
