@@ -7,6 +7,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/domain"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/redact"
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/store"
 )
 
@@ -21,7 +22,7 @@ type handoffOutput struct {
 }
 
 type handoffForCustomer struct {
-	Messages []message `json:"messages" jsonschema:"a conversa da cliente com o app, em ordem cronológica"`
+	Messages []message `json:"messages" jsonschema:"a conversa da cliente com o app, em ordem cronológica, com CPF, cartão, códigos e outros dados de formato reconhecível trocados por marcadores como [CPF]"`
 }
 
 type message struct {
@@ -49,7 +50,9 @@ func (h handlers) getHandoff(ctx context.Context, req *mcp.CallToolRequest, in c
 
 	messages := make([]message, len(c.Messages))
 	for i, m := range c.Messages {
-		messages[i] = message{Author: m.Author, SentAt: m.SentAt.In(brt), Text: m.Text}
+		// A conversa vai ao LLM do agente: o dado pessoal que a cliente
+		// digitou não sai daqui (ADR 0012).
+		messages[i] = message{Author: m.Author, SentAt: m.SentAt.In(brt), Text: redact.Text(m.Text)}
 	}
 	return nil, handoffOutput{
 		ID:          c.ID,

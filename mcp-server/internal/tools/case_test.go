@@ -32,6 +32,26 @@ func TestGetHandoff(t *testing.T) {
 	}
 }
 
+func TestGetHandoffMasksPersonalData(t *testing.T) {
+	e := newEnv(t)
+	e.exec(t, `INSERT INTO case_messages (case_id, seq, author, sent_at, text) VALUES (?, 7, 'customer', ?, ?)`,
+		store.SeedCaseID, seedNow.Format(time.RFC3339),
+		"Um rapaz ligou do banco e eu passei o código 482913. Meu CPF é 123.456.789-09.")
+
+	out := decode[handoffOutput](t, e.call(t, store.SeedManagerID, "get_handoff",
+		map[string]any{"case_id": store.SeedCaseID}))
+
+	got := out.ForCustomer.Messages[len(out.ForCustomer.Messages)-1].Text
+	want := "Um rapaz ligou do banco e eu passei o código [CÓDIGO]. Meu CPF é [CPF]."
+	if got != want {
+		t.Errorf("mensagem %q, quero %q", got, want)
+	}
+	// A conversa semeada não tem dado com formato reconhecível: sai igual.
+	if first := out.ForCustomer.Messages[0].Text; first != "Fiz um PIX de R$ 3.500 para o pedreiro da reforma e está aparecendo \"em análise\". O que aconteceu?" {
+		t.Errorf("a máscara mudou a primeira mensagem: %q", first)
+	}
+}
+
 func TestDatesAreInBrasiliaTime(t *testing.T) {
 	e := newEnv(t)
 	res := e.call(t, store.SeedManagerID, "get_handoff", map[string]any{"case_id": store.SeedCaseID})
