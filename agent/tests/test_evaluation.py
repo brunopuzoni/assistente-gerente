@@ -33,6 +33,7 @@ def test_every_intent_has_labeled_utterances() -> None:
 
     assert all(n >= 5 for n in counts.values()), counts
     assert len({u.text for u in utterances}) == len(utterances)
+    assert {u.intent for u in utterances if u.holdout} == set(INTENTS)
 
 
 def test_scenarios_cite_only_customer_passages_of_the_corpus() -> None:
@@ -163,7 +164,8 @@ def test_the_report_summarizes_and_details_each_model() -> None:
     report = render([sample_run()])
 
     assert (
-        "| 2026-12-09 12:00 | claude-haiku-5-5 | classify-v4, reply-v4, answer-v3 | 1/2 (50%) | 1/2 (50%) |" in report
+        "| 2026-12-09 12:00 | claude-haiku-5-5 | classify-v4, reply-v4, answer-v3 | 1/2 (50%) | — | 1/2 (50%) |"
+        in report
     )
     assert '- "Ok": esperada `other`, veio `open_question` 1x' in report
     assert "- `prazo`: não citou nenhum de gdn_prz01 (1x)" in report

@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from assistant.llm import INTENTS
-from evaluation.results import EvalRun, LLMCall, load_runs
+from evaluation.results import EvalRun, LLMCall, UtteranceResult, load_runs
 
 REPORT_PATH = Path(__file__).resolve().parents[2] / "docs" / "avaliacao.md"
 
@@ -24,8 +24,9 @@ HEADER = "\n".join(
         "A avaliação chama o servidor MCP e o Claude de verdade, sob demanda e fora da CI "
         "([ADR 0011](adr/0011-avaliacao-do-agente.md)). Tem duas camadas:",
         "",
-        "- **Falas rotuladas** (`agent/evaluation/utterances.json`): só o classificador, que recebe a fala do "
-        "gerente e o PIX do atendimento. Mede o acerto por intenção.",
+        "- **Falas rotuladas**: só o classificador, que recebe a fala do gerente e o PIX do atendimento. Mede o "
+        "acerto por intenção. As falas de ajuste (`agent/evaluation/utterances.json`) guiaram o prompt; as falas "
+        "novas (`utterances_holdout.json`) foram escritas depois e medem se o ajuste generaliza.",
         "- **Cenários** (`agent/evaluation/scenarios.json`): o grafo inteiro, com banco novo a cada cenário. "
         "Cada cenário confere, em código, a intenção, a fala (do LLM, fixa ou nenhuma), as tools usadas, as "
         "citações e os termos que a fala deve ou não ter. Três invariantes valem para todos: nada muda no banco "
@@ -51,8 +52,8 @@ def render(runs: Sequence[EvalRun]) -> str:
     lines += [
         "## Execuções",
         "",
-        "| Data (UTC) | Modelos | Prompts | Falas | Cenários | Rodada (média / p95) | Custo |",
-        "|---|---|---|---|---|---|---|",
+        "| Data (UTC) | Modelos | Prompts | Falas de ajuste | Falas novas | Cenários | Rodada (média / p95) | Custo |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     lines += [_summary_row(run) for run in runs]
     latest = {run.label: run for run in runs}
@@ -63,13 +64,13 @@ def render(runs: Sequence[EvalRun]) -> str:
 
 def _summary_row(run: EvalRun) -> str:
     prompts = ", ".join(run.prompts.values())
-    utter_hits = sum(u.hits for u in run.utterances)
-    utter_total = sum(len(u.runs) for u in run.utterances)
+    tuning = [u for u in run.utterances if not u.holdout]
+    new = [u for u in run.utterances if u.holdout]
     scen_hits = sum(s.passes for s in run.scenarios)
     scen_total = sum(len(s.runs) for s in run.scenarios)
     rounds = [ms for s in run.scenarios for r in s.runs for ms in r.round_ms]
     return (
-        f"| {run.started_at:%Y-%m-%d %H:%M} | {run.label} | {prompts} | {_ratio(utter_hits, utter_total)} "
+        f"| {run.started_at:%Y-%m-%d %H:%M} | {run.label} | {prompts} | {_utter_ratio(tuning)} | {_utter_ratio(new)} "
         f"| {_ratio(scen_hits, scen_total)} | {_seconds(rounds)} | {_cost(run.llm_calls)} |"
     )
 
@@ -77,12 +78,13 @@ def _summary_row(run: EvalRun) -> str:
 def _details(run: EvalRun) -> list[str]:
     lines = [f"## {run.label}, {run.started_at:%Y-%m-%d %H:%M} UTC"]
     if run.utterances:
-        lines += ["", "### Classificação", "", "| Intenção | Acertos |", "|---|---|"]
+        lines += ["", "### Classificação", "", "| Intenção | Falas de ajuste | Falas novas |", "|---|---|---|"]
         for intent in INTENTS:
             items = [u for u in run.utterances if u.expected == intent]
             if items:
-                hits = sum(u.hits for u in items)
-                lines.append(f"| `{intent}` | {_ratio(hits, sum(len(u.runs) for u in items))} |")
+                tuning = _utter_ratio([u for u in items if not u.holdout])
+                new = _utter_ratio([u for u in items if u.holdout])
+                lines.append(f"| `{intent}` | {tuning} | {new} |")
         wrong = [u for u in run.utterances if u.hits < len(u.runs)]
         if wrong:
             lines += ["", "Falas com erro:", ""]
@@ -90,7 +92,8 @@ def _details(run: EvalRun) -> list[str]:
                 got = Counter(r.got for r in u.runs if r.got != u.expected)
                 given = ", ".join(f"`{intent}` {n}x" for intent, n in got.most_common())
                 note = f" ({u.note})" if u.note else ""
-                lines.append(f'- "{u.text}": esperada `{u.expected}`, veio {given}{note}')
+                tag = " *(nova)*" if u.holdout else ""
+                lines.append(f'- "{u.text}"{tag}: esperada `{u.expected}`, veio {given}{note}')
     if run.scenarios:
         lines += ["", "### Cenários", "", "| Cenário | Passou | O que confere |", "|---|---|---|"]
         lines += [f"| `{s.id}` | {s.passes}/{len(s.runs)} | {s.description} |" for s in run.scenarios]
@@ -121,6 +124,10 @@ def _stages(calls: Sequence[LLMCall]) -> list[str]:
             f"| {tokens_in:.0f} / {tokens_out:.0f} | {_cost(items)} |"
         )
     return lines
+
+
+def _utter_ratio(items: Sequence[UtteranceResult]) -> str:
+    return _ratio(sum(u.hits for u in items), sum(len(u.runs) for u in items))
 
 
 def _ratio(hits: int, total: int) -> str:

@@ -162,7 +162,7 @@ async def evaluate(args: argparse.Namespace) -> EvalRun:
         prompts={"classify": CLASSIFY_PROMPT_VERSION, "reply": REPLY_PROMPT_VERSION, "answer": ANSWER_PROMPT_VERSION},
         repetitions=args.repetitions,
         utterances=tuple(
-            UtteranceResult(text=u.text, expected=u.intent, note=u.note, runs=tuple(r))
+            UtteranceResult(text=u.text, expected=u.intent, note=u.note, holdout=u.holdout, runs=tuple(r))
             for u, r in zip(utterances, utterance_runs, strict=True)
         ),
         scenarios=tuple(

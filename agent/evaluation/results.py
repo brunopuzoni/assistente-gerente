@@ -49,6 +49,7 @@ class UtteranceResult(_Model):
     text: str
     expected: Intent
     note: str | None
+    holdout: bool = False
     runs: tuple[UtteranceRun, ...]
 
     @property

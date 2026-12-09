@@ -25,6 +25,8 @@ class Utterance(_Model):
     intent: Intent
     # Por que o rótulo é esse, quando não é óbvio. Vai para o relatório.
     note: str | None = None
+    # Vem do conjunto de falas novas, que nunca serviu para ajustar um prompt.
+    holdout: bool = False
 
 
 class Expect(_Model):
@@ -62,8 +64,20 @@ class Scenario(_Model):
     expect: Expect
 
 
-def load_utterances(path: Path = DATA_DIR / "utterances.json") -> list[Utterance]:
-    return [Utterance.model_validate(item) for item in json.loads(path.read_text(encoding="utf-8"))]
+def load_utterances(
+    path: Path = DATA_DIR / "utterances.json", holdout: Path = DATA_DIR / "utterances_holdout.json"
+) -> list[Utterance]:
+    """As falas de ajuste e, depois delas, as falas novas.
+
+    As novas foram escritas depois do classify-v5 e medem se uma mudança de
+    prompt generaliza. Um prompt ajustado olhando uma delas tira dela esse
+    papel: a fala passa para o utterances.json, e outra nova entra no lugar.
+    """
+    tuning = [Utterance.model_validate(item) for item in json.loads(path.read_text(encoding="utf-8"))]
+    new = [
+        Utterance.model_validate(item | {"holdout": True}) for item in json.loads(holdout.read_text(encoding="utf-8"))
+    ]
+    return tuning + new
 
 
 def load_scenarios(path: Path = DATA_DIR / "scenarios.json") -> list[Scenario]:
