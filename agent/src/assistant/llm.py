@@ -6,9 +6,11 @@ não muda o grafo.
 """
 
 from collections.abc import Sequence
-from typing import Literal, Protocol, get_args
+from typing import Annotated, Literal, Protocol, get_args
 
-from assistant.contract import ForCustomer, GuidanceForCustomer, PaymentForCustomer
+from pydantic import BaseModel, ConfigDict, Field
+
+from assistant.contract import ForCustomer, GuidanceForCustomer, HandoffForCustomer, PaymentForCustomer
 
 type Intent = Literal[
     "deadline_question",
@@ -19,6 +21,28 @@ type Intent = Literal[
     "other",
 ]
 INTENTS: tuple[Intent, ...] = get_args(Intent.__value__)
+
+
+# Os limites são um teto contra uma resposta que desandou, não o tamanho
+# pedido: o prompt pede até três frases curtas por lista. A API não aplica
+# limite de itens no schema, e um quarto item derrubaria um resumo bom. Quanto
+# o modelo segue o pedido, a avaliação mede.
+type SummaryItem = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class HandoffSummary(BaseModel):
+    """O resumo da conversa da cliente com o app, para o gerente ler na abertura.
+
+    Também é o formato da saída estruturada. Uma resposta fora dos limites
+    vira indisponível, e o CLI mostra a conversa inteira.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # O que a cliente disse, perguntou, pediu ou teme.
+    customer_said: tuple[SummaryItem, ...] = Field(min_length=1, max_length=6)
+    # O que o app já informou ou prometeu a ela. Pode ser nada.
+    app_told: tuple[SummaryItem, ...] = Field(max_length=6)
 
 
 class LLMUnavailableError(Exception):
@@ -66,6 +90,14 @@ class LanguageModel(Protocol):
         """
         ...
 
+    async def summarize_handoff(self, conversation: HandoffForCustomer) -> HandoffSummary:
+        """O que a cliente disse e o que o app já informou, para o gerente ler na abertura.
+
+        Recebe só a conversa, que a cliente já viu: o resumo não tem como
+        trazer o motivo da retenção nem nada do gerente.
+        """
+        ...
+
 
 class NoLanguageModel:
     """Sem modelo configurado: toda etapa de LLM fica indisponível."""
@@ -77,4 +109,7 @@ class NoLanguageModel:
         raise LLMUnavailableError("nenhum modelo configurado")
 
     async def answer_question(self, utterance: str, facts: Sequence[ForCustomer], lookup: CaseLookup) -> str:
+        raise LLMUnavailableError("nenhum modelo configurado")
+
+    async def summarize_handoff(self, conversation: HandoffForCustomer) -> HandoffSummary:
         raise LLMUnavailableError("nenhum modelo configurado")

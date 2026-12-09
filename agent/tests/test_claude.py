@@ -159,6 +159,40 @@ async def test_classify_schema_limits_the_intent_to_the_closed_set() -> None:
         assert name in intent
 
 
+CONVERSATION = HandoffForCustomer(
+    messages=(
+        Message(author="customer", sent_at=PAID_AT, text="Perdi o dinheiro? A obra começa amanhã."),
+        Message(author="app", sent_at=PAID_AT, text="O valor não foi perdido. A análise termina em até 72 horas."),
+    )
+)
+
+
+@pytest.mark.anyio
+async def test_summary_returns_the_two_lists_from_the_conversation() -> None:
+    api = answering(
+        message([text('{"customer_said": ["Teme ter perdido o dinheiro"], "app_told": ["Análise em até 72 horas"]}')])
+    )
+
+    summary = await api.llm().summarize_handoff(CONVERSATION)
+
+    assert summary.customer_said == ("Teme ter perdido o dinheiro",)
+    assert summary.app_told == ("Análise em até 72 horas",)
+    body = api.bodies[0]
+    assert body["model"] == "reply-model"
+    assert body["output_config"]["effort"] == "low"
+    assert body["output_config"]["format"]["type"] == "json_schema"
+    assert "Perdi o dinheiro? A obra começa amanhã." in body["messages"][0]["content"]
+
+
+@pytest.mark.anyio
+async def test_a_summary_out_of_its_limits_is_unavailable() -> None:
+    seven = json.dumps({"customer_said": list("abcdefg"), "app_told": []})
+    api = answering(message([text(seven)]))
+
+    with pytest.raises(LLMUnavailableError):
+        await api.llm().summarize_handoff(CONVERSATION)
+
+
 @pytest.mark.anyio
 async def test_draft_reply_returns_the_text_and_uses_the_reply_model() -> None:
     api = answering(message([text("  O seu PIX está em análise.  ")]))
