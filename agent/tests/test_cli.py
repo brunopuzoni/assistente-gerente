@@ -54,7 +54,7 @@ async def test_manager_facts_stay_out_of_the_customer_block(bank: BankClient) ->
     customer = await bank.get_customer(handoff.for_manager.customer_id)
     payment = await bank.get_payment(handoff.for_manager.payment_id)
 
-    customer_block, manager_block = format_facts(handoff, customer, payment).split("Só para o gerente:")
+    customer_block, manager_block = format_facts(handoff, customer, payment, None).split("Só para o gerente:")
 
     assert "Em análise" in customer_block
     assert "Alertas registrados na conta de destino" not in customer_block
@@ -67,6 +67,30 @@ async def test_opening_shows_the_facts_and_a_question_gets_a_reply(graph: CaseGr
 
     assert "Pode ser dito à cliente:" in terminal.output
     assert "Fala sugerida (assistente):" in terminal.output
+
+
+@pytest.mark.anyio
+async def test_the_opening_shows_the_summary_and_the_conversation_on_request(graph: CaseGraph, deps: Deps) -> None:
+    terminal = await talk(graph, deps, "/conversa", "/sair")
+    opening, conversation = terminal.lines[0], terminal.lines[2]
+
+    assert "A cliente disse:\n    - Teme ter perdido o dinheiro" in opening
+    assert "O app já informou:\n    - A análise termina em até 72 horas" in opening
+    assert "Conversa com o app" not in opening
+    assert conversation.startswith("Conversa com o app (")
+    assert "App:" in conversation
+
+
+@pytest.mark.anyio
+async def test_without_a_summary_the_opening_shows_the_whole_conversation(
+    graph: CaseGraph, deps: Deps, model: FakeLanguageModel
+) -> None:
+    model.summarize_down = True
+
+    terminal = await talk(graph, deps, "/sair")
+
+    assert "Resumo da conversa" not in terminal.lines[0]
+    assert "Conversa com o app (" in terminal.lines[0]
 
 
 @pytest.mark.anyio

@@ -19,6 +19,7 @@ graph TD;
 	load_case -.-> __end__;
 	load_case -.-> classify;
 	load_case -.-> propose_record;
+	load_case -.-> summarize_handoff;
 	propose_cancel -.-> __end__;
 	propose_cancel -.-> approve;
 	propose_record --> approve;
@@ -26,6 +27,7 @@ graph TD;
 	act --> __end__;
 	ask_rephrase --> __end__;
 	check_reply --> __end__;
+	summarize_handoff --> __end__;
 	third_party_reply --> __end__;
 ```
 
@@ -35,7 +37,7 @@ Setas contínuas são fixas. Setas tracejadas são condicionais: o roteador esco
 
 Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkpointer guarda o estado entre as rodadas, com o id do caso como `thread_id`. Há três tipos de rodada:
 
-- **Abertura**, sem fala: carrega o caso e termina. O gerente lê os fatos. O `/fatos` do CLI roda essa mesma rodada para reler a transação.
+- **Abertura**, sem fala: carrega o caso, resume a conversa da cliente com o app e termina. O gerente lê os fatos e o resumo. O `/fatos` do CLI roda essa mesma rodada para reler a transação; o resumo sai uma vez, e só volta a ser pedido se a abertura ficou sem ele.
 - **Fala do gerente**: o que a cliente perguntou ou pediu, numa frase. Vai para `classify`.
 - **Encerramento**: o desfecho e as notas. Vai direto para `propose_record`, sem LLM.
 
@@ -45,6 +47,7 @@ Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkp
 |---|---|---|---|
 | `start_round` | Zera a saída da rodada anterior, para uma fala velha não reaparecer | não | não |
 | `load_case` | Carrega o caso e a cliente uma vez, relê a transação em toda rodada e avisa o gerente quando a situação dela mudou desde a rodada anterior | não | não (só leitura) |
+| `summarize_handoff` | Na abertura de um caso aberto, resume a conversa com o app em duas listas: o que a cliente disse e o que o app já informou. Recebe só a conversa, que a cliente já viu | sim | não |
 | `classify` | Classifica a intenção da fala | sim | não |
 | `fetch_guidance` | Nas intenções conhecidas, faz a consulta fixa da intenção à base de conhecimento (`search_guidance`) | não | não (só leitura) |
 | `draft_reply` | Pede a fala sugerida, só com as seções `for_customer`, incluindo os trechos da base, e separa as citações do texto | sim | não |
@@ -67,6 +70,7 @@ Cada chamada ao grafo é uma **rodada**, e o grafo termina ao fim dela. O checkp
 - **Toda citação é conferida em código.** A fala cita o id de cada trecho da base que usa. O verificador aceita só ids de trechos `for_customer` recuperados na mesma rodada: um trecho do gerente, um id inventado ou um id de uma rodada anterior reprovam a fala, como um vazamento. Os marcadores saem do texto, porque a fala é dita em voz alta, e as fontes aparecem ao gerente abaixo dela.
 - **O conhecimento do gerente vai para o briefing, não para a fala.** Os trechos `for_manager` nunca entram no prompt. O CLI os mostra ao gerente depois da fala, separados dos trechos que podem ser ditos à cliente.
 - **Uma mudança na transação aparece em código.** Se o antifraude liberar a transação no meio do atendimento, a rodada seguinte traz um aviso fixo ao gerente, com ou sem LLM. O prompt da fala separa a situação de agora da conversa do app, que é anterior.
+- **O gerente nunca fica sem a conversa com o app.** Na abertura, ela vem resumida, e o `/conversa` mostra a conversa inteira. Sem resumo, porque o modelo não respondeu, o CLI mostra a conversa inteira no lugar dele.
 - **Sem LLM, o atendimento segue.** Cada etapa de LLM tem um aviso fixo para quando o modelo não responde.
 
 ## Atualizar o diagrama

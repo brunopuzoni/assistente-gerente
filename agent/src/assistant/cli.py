@@ -35,7 +35,7 @@ from assistant.contract import (
 )
 from assistant.formatting import format_brl, format_dt
 from assistant.graph import CaseGraph, build_graph, round_input, sqlite_checkpointer, thread_config
-from assistant.llm import NoLanguageModel
+from assistant.llm import HandoffSummary, NoLanguageModel
 from assistant.nodes import Deps
 from assistant.state import CancelProposal, CaseState, CloseRequest, Proposal, RecordProposal, SuggestedReply
 
@@ -48,6 +48,7 @@ RESOLUTION_LABELS = dict(RESOLUTIONS.values())
 
 HELP = """Digite o que a cliente perguntou ou pediu, numa frase. Comandos:
   /fatos     mostra de novo os fatos do atendimento
+  /conversa  mostra a conversa da cliente com o app, mensagem a mensagem
   /encerrar  registra o desfecho e encerra o caso
   /retomar   repete uma ação aprovada que não terminou
   /util      avalia a última fala sugerida como útil
@@ -65,8 +66,12 @@ type Ask = Callable[[str], Awaitable[str | None]]
 type Show = Callable[[str], None]
 
 
-def format_facts(handoff: Handoff, customer: Customer, payment: Payment) -> str:
-    """Os fatos do caso, separados pela audiência que pode ouvi-los."""
+def format_facts(handoff: Handoff, customer: Customer, payment: Payment, summary: HandoffSummary | None) -> str:
+    """Os fatos do caso, separados pela audiência que pode ouvi-los.
+
+    A conversa com o app vem resumida. Sem resumo, ela vem inteira: o gerente
+    nunca abre o caso sem saber o que a cliente já ouviu.
+    """
     c, p = customer.for_customer, payment.for_customer
     lines = [
         f"Atendimento {handoff.id}",
@@ -86,7 +91,17 @@ def format_facts(handoff: Handoff, customer: Customer, payment: Payment) -> str:
     ]
     if payment.for_manager.hold_reason is not None:
         lines.append(f"  Motivo da retenção: {payment.for_manager.hold_reason}")
-    lines += ["", f"Conversa com o app ({len(handoff.for_customer.messages)} mensagens):"]
+    if summary is None:
+        return "\n".join([*lines, "", format_conversation(handoff)])
+    lines += ["", "Resumo da conversa com o app (/conversa mostra a conversa inteira):", "  A cliente disse:"]
+    lines += [f"    - {item}" for item in summary.customer_said]
+    lines.append("  O app já informou:")
+    lines += [f"    - {item}" for item in summary.app_told] or ["    - nada"]
+    return "\n".join(lines)
+
+
+def format_conversation(handoff: Handoff) -> str:
+    lines = [f"Conversa com o app ({len(handoff.for_customer.messages)} mensagens):"]
     for m in handoff.for_customer.messages:
         author = "Cliente" if m.author == "customer" else "App"
         lines.append(f"  [{m.sent_at:%H:%M}] {author}: {m.text}")
@@ -176,7 +191,7 @@ class Session:
             return
         # A abertura não pega BankError: um caso que não existe encerra o CLI.
         out = await self._invoke(round_input(self.case_id), "open")
-        self.show(format_facts(out["handoff"], out["customer"], out["payment"]))
+        self.show(format_facts(out["handoff"], out["customer"], out["payment"], out.get("summary")))
         if out["handoff"].for_manager.status == "closed":
             self.show("\nEste atendimento já está encerrado.")
             return
@@ -208,7 +223,11 @@ class Session:
                     return False
                 if status_change := out.get("status_change"):
                     self.show(f"Atenção: {status_change}")
-                self.show(format_facts(out["handoff"], out["customer"], out["payment"]))
+                self.show(format_facts(out["handoff"], out["customer"], out["payment"], out.get("summary")))
+            case "/conversa":
+                # A conversa não muda no atendimento: vem do checkpoint, sem rodada.
+                snapshot = await self.graph.aget_state(self._config)
+                self.show(format_conversation(snapshot.values["handoff"]))
             case "/retomar":
                 if not stalled:
                     self.show("Não há ação para retomar.")
