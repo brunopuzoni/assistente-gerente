@@ -10,20 +10,17 @@ import sys
 import threading
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from importlib.metadata import version
-from typing import Any
 
-from langchain_core.runnables import RunnableConfig
-from langgraph.types import Command
-from opentelemetry.trace import SpanContext
 from pydantic import ValidationError
 
 from assistant import telemetry
+from assistant.attendance import Attendance, Round
 from assistant.bank import BankClient, BankError
 from assistant.claude import ClaudeLLM
 from assistant.config import ConfigError, Settings
 from assistant.contract import (
-    CancelResult,
     CaseID,
     CaseResolution,
     Customer,
@@ -31,13 +28,12 @@ from assistant.contract import (
     Handoff,
     Passage,
     Payment,
-    RecordResult,
 )
 from assistant.formatting import format_brl, format_dt
-from assistant.graph import CaseGraph, build_graph, round_input, sqlite_checkpointer, thread_config
+from assistant.graph import CaseGraph, build_graph, sqlite_checkpointer
 from assistant.llm import HandoffSummary, NoLanguageModel
 from assistant.nodes import Deps
-from assistant.state import CancelProposal, CaseState, CloseRequest, Proposal, RecordProposal, SuggestedReply
+from assistant.state import CancelProposal, CaseState, CloseRequest, Proposal, RecordProposal
 
 RESOLUTIONS: dict[str, tuple[CaseResolution, str]] = {
     "1": ("payment_kept", "pagamento mantido"),
@@ -174,13 +170,6 @@ def format_proposal(proposal: Proposal, payment: Payment) -> str:
             return f"Proposta: encerrar o atendimento com o desfecho {label}.\n  Notas: {proposal.notes}"
 
 
-def closes_case(state: CaseState) -> bool:
-    match state.get("result"):
-        case RecordResult(outcome="recorded" | "case_closed") | CancelResult(outcome="case_closed"):
-            return True
-    return False
-
-
 @dataclass
 class Session:
     graph: CaseGraph
@@ -188,19 +177,21 @@ class Session:
     case_id: CaseID
     ask: Ask
     show: Show
-    # A última fala sugerida e o span da rodada que a sugeriu, para o
-    # feedback do gerente ficar ligado a ela no trace.
-    _last_reply: tuple[SpanContext, SuggestedReply] | None = field(default=None, init=False)
-    _rated: bool = field(default=False, init=False)
+    attendance: Attendance = field(init=False)
+
+    def __post_init__(self) -> None:
+        # O CLI guarda o atendimento a sessão inteira: a última fala sugerida
+        # fica nele entre uma linha e outra.
+        self.attendance = Attendance(self.graph, self.deps, self.case_id)
 
     async def run(self) -> None:
         """Abre o atendimento, ou retoma de onde parou, e conversa até /sair."""
         if await self._resume_pending():
             return
         # A abertura não pega BankError: um caso que não existe encerra o CLI.
-        out = await self._invoke(round_input(self.case_id), "open")
-        self.show(format_facts(out["handoff"], out["customer"], out["payment"], out.get("summary")))
-        if out["handoff"].for_manager.status == "closed":
+        out = await self.attendance.open()
+        self.show(_facts(out.state))
+        if out.read_only:
             self.show("\nEste atendimento já está encerrado.")
             return
         self.show(f"\n{HELP}")
@@ -213,8 +204,7 @@ class Session:
 
     async def _handle(self, text: str) -> bool:
         """Trata uma linha do gerente. Devolve True quando o caso foi encerrado."""
-        stalled = await self._stalled()
-        # Uma rodada nova descartaria a ação aprovada sem saber se ela rodou.
+        stalled = await self.attendance.stalled()
         if stalled and text != "/retomar":
             self.show(STALLED_NOTICE)
             return False
@@ -222,112 +212,76 @@ class Session:
             case "/ajuda":
                 self.show(HELP)
             case "/fatos":
-                # Uma rodada vazia relê a transação: o antifraude pode tê-la
-                # liberado depois da última fala, e o checkpoint mostraria a velha.
                 try:
-                    out = await self._invoke(round_input(self.case_id), "refresh")
+                    out = await self.attendance.refresh()
                 except BankError as err:
                     self.show(f"erro: {err}")
                     return False
-                if status_change := out.get("status_change"):
+                if status_change := out.state.get("status_change"):
                     self.show(f"Atenção: {status_change}")
-                self.show(format_facts(out["handoff"], out["customer"], out["payment"], out.get("summary")))
+                self.show(_facts(out.state))
             case "/conversa":
-                # A conversa não muda no atendimento: vem do checkpoint, sem rodada.
-                snapshot = await self.graph.aget_state(self._config)
-                self.show(format_conversation(snapshot.values["handoff"]))
+                self.show(format_conversation(await self.attendance.conversation()))
             case "/retomar":
                 if not stalled:
                     self.show("Não há ação para retomar.")
                     return False
-                return await self._step(None, "resume")
+                return await self._step(self.attendance.resume)
             case "/util" | "/nao-util":
                 self._rate(useful=text == "/util")
             case "/encerrar":
                 close = await self._ask_close()
                 if close is not None:
-                    return await self._step(round_input(self.case_id, close=close), "close")
+                    return await self._step(partial(self.attendance.close, close))
             case _ if text.startswith("/"):
                 self.show("Comando desconhecido. Digite /ajuda.")
             case _:
-                return await self._step(round_input(self.case_id, utterance=text), "utterance")
+                return await self._step(partial(self.attendance.say, text))
         return False
 
     async def _resume_pending(self) -> bool:
         """Um atendimento interrompido volta para a pergunta em aberto, antes de qualquer fala."""
-        snapshot = await self.graph.aget_state(self._config)
-        if snapshot.interrupts:
+        pending = await self.attendance.pending()
+        if pending.proposal is not None:
             self.show("Este atendimento tem uma ação esperando a sua aprovação.")
-            return await self._step(None, "resume")
-        if _action_dropped(snapshot.next, snapshot.interrupts):
+            return await self._step(self.attendance.resume)
+        if pending.stalled:
             self.show(STALLED_NOTICE)
         return False
 
-    async def _step(self, graph_input: CaseState | None, kind: telemetry.RoundKind) -> bool:
-        """Roda o grafo e, a cada pausa, pede a aprovação e retoma.
-
-        Sem entrada, o LangGraph continua do ponto em que parou: a pergunta
-        de aprovação pendente ou a ação que caiu no meio.
-        """
-        pending: CaseState | Command[bool] | None = graph_input
+    async def _step(self, run: Callable[[], Awaitable[Round]]) -> bool:
+        """Roda uma rodada e, a cada pausa, pede a aprovação e retoma."""
+        after_approval = False
         while True:
             try:
-                out = await self._invoke(pending, kind)
+                out = await run()
             except BankError as err:
                 self.show(f"erro: {err}")
-                if await self._stalled():
+                if await self.attendance.stalled():
                     self.show(STALLED_NOTICE)
                 return False
-            if summary := format_round(out, after_approval=isinstance(pending, Command)):
+            if summary := format_round(out.state, after_approval=after_approval):
                 self.show(summary)
-            interrupts = out.get("__interrupt__")
-            if not interrupts:
-                if closes_case(out):
+            if out.proposal is None:
+                if out.ended:
                     self.show("Atendimento encerrado.")
                     return True
                 return False
-            self.show(format_proposal(interrupts[0].value, out["payment"]))
+            self.show(format_proposal(out.proposal, out.state["payment"]))
             answer = await self.ask("Aprovar? Digite sim para executar; qualquer outra resposta descarta: ")
-            # Sempre True ou False: o LangGraph falha ao retomar com None.
-            pending = Command(resume=(answer or "").strip().lower() in ("s", "sim"))
-            kind = "resume"
-
-    async def _invoke(self, graph_input: CaseState | Command[bool] | None, kind: telemetry.RoundKind) -> Any:
-        """Uma execução do grafo, medida (ADR 0010).
-
-        Any: o ainvoke tipa a saída como dict solto; ela é um CaseState mais o __interrupt__.
-        """
-        with telemetry.round_span(kind) as span:
-            out: Any = await self.graph.ainvoke(graph_input, self._config, context=self.deps)
-            telemetry.annotate_round(span, out)
-        reply = out.get("reply")
-        # Ao retomar uma aprovação, a fala da proposta continua no estado: a
-        # avaliação fica com a rodada que a sugeriu.
-        if reply is not None and (self._last_reply is None or self._last_reply[1] != reply):
-            self._last_reply = (span.get_span_context(), reply)
-            self._rated = False
-        elif reply is None and kind in ("utterance", "close"):
-            # A avaliação vale para a última rodada: sem isso, um /nao-util
-            # depois de uma fala sem sugestão cairia na fala de antes.
-            self._last_reply = None
-        return out
+            run = partial(self.attendance.answer, approve=(answer or "").strip().lower() in ("s", "sim"))
+            after_approval = True
 
     def _rate(self, *, useful: bool) -> None:
-        """O feedback do gerente sobre a última fala sugerida, uma vez por fala."""
-        if self._last_reply is None:
-            self.show("A última rodada não sugeriu uma fala: não há o que avaliar.")
-            return
-        if self._rated:
-            self.show("Esta fala já foi avaliada.")
-            return
-        span_context, reply = self._last_reply
-        sent = telemetry.record_feedback(
-            span_context, useful=useful, source=reply.source, prompt_version=reply.prompt_version
-        )
-        self._rated = True
-        label = "útil" if useful else "não útil"
-        suffix = "" if sent else " A telemetria está desligada: a avaliação não foi enviada."
-        self.show(f"Avaliação registrada: {label}.{suffix}")
+        match self.attendance.rate(useful=useful):
+            case "no_reply":
+                self.show("A última rodada não sugeriu uma fala: não há o que avaliar.")
+            case "already_rated":
+                self.show("Esta fala já foi avaliada.")
+            case rating:
+                label = "útil" if useful else "não útil"
+                suffix = "" if rating == "sent" else " A telemetria está desligada: a avaliação não foi enviada."
+                self.show(f"Avaliação registrada: {label}.{suffix}")
 
     async def _ask_close(self) -> CloseRequest | None:
         options = "  ".join(f"{key}) {label}" for key, (_, label) in RESOLUTIONS.items())
@@ -343,20 +297,9 @@ class Session:
             self.show("As notas precisam ter de 1 a 2000 caracteres. Nada foi registrado.")
             return None
 
-    async def _stalled(self) -> bool:
-        """A ação aprovada caiu no meio: o grafo parou no nó act, sem pausa para aprovação."""
-        snapshot = await self.graph.aget_state(self._config)
-        return _action_dropped(snapshot.next, snapshot.interrupts)
 
-    @property
-    def _config(self) -> RunnableConfig:
-        return thread_config(self.case_id)
-
-
-def _action_dropped(next_nodes: tuple[str, ...], interrupts: tuple[object, ...]) -> bool:
-    # Só o act tem efeito no banco. Uma rodada que caiu antes dele, numa
-    # leitura ou no LLM, não deixa nada pela metade: a próxima a substitui.
-    return "act" in next_nodes and not interrupts
+def _facts(state: CaseState) -> str:
+    return format_facts(state["handoff"], state["customer"], state["payment"], state.get("summary"))
 
 
 def valid_utf8(text: str) -> str:
