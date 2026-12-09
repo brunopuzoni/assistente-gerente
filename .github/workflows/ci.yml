@@ -73,7 +73,7 @@ jobs:
         run: uv run ruff check .
 
       - name: mypy
-        run: uv run mypy src tests evaluation
+        run: uv run mypy src tests evaluation streamlit_app.py
 
       - name: pytest
         run: uv run pytest

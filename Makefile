@@ -23,8 +23,11 @@ export AGENT_STATE_DB
 SUB ?= G001
 CASE ?= case_01
 PAY ?= pay_01
+# A tela do gerente escuta só nesta máquina. No WSL2, o navegador do Windows
+# perde o websocket pelo repasse do localhost: use o IP do WSL (veja o README).
+UI_ADDRESS ?= 127.0.0.1
 
-.PHONY: help mcp-run mcp-test mcp-lint agent-run agent-test agent-lint agent-e2e agent-eval dev-keys dev-token db-reset db-release obs-up obs-down \
+.PHONY: help mcp-run mcp-test mcp-lint agent-run ui agent-test agent-lint agent-e2e agent-eval dev-keys dev-token db-reset db-release obs-up obs-down \
 	up down docker-agent docker-agent-build docker-token docker-db-reset docker-db-release docker-clean
 
 help: ## Lista os alvos
@@ -42,11 +45,16 @@ mcp-lint: ## Confere a formatação e roda o go vet e o golangci-lint, como a CI
 agent-run: ## Abre o atendimento CASE=case_01 no agente (precisa de make mcp-run e MCP_TOKEN)
 	cd agent && uv run assistente $(CASE)
 
+ui: ## Abre o atendimento CASE=case_01 na tela do gerente, em http://$(UI_ADDRESS):8501 (precisa de make mcp-run e MCP_TOKEN)
+	@# Só local: o token fica no processo e nunca vai para o navegador.
+	cd agent && UI_CASE=$(CASE) uv run streamlit run streamlit_app.py \
+		--server.address $(UI_ADDRESS) --server.headless true --browser.gatherUsageStats false --client.toolbarMode minimal
+
 agent-test: ## Roda os testes do agente (os e2e ficam de fora; veja agent-e2e)
 	cd agent && uv run pytest
 
 agent-lint: ## Confere a formatação, o lint e os tipos do agente, como a CI
-	cd agent && uv run ruff format --check . && uv run ruff check . && uv run mypy src tests evaluation
+	cd agent && uv run ruff format --check . && uv run ruff check . && uv run mypy src tests evaluation streamlit_app.py
 
 agent-e2e: ## Sobe um servidor MCP descartável e roda contra ele os testes e2e do agente
 	scripts/e2e.sh
