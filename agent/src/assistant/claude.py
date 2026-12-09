@@ -53,15 +53,16 @@ MAX_RETRIES = 1
 
 type Effort = Literal["low", "medium", "high"]
 
-# A classificação é uma escolha num conjunto fechado: esforço baixo basta. A
-# fala pede um pouco mais de cuidado com o tom e com as regras do prompt.
+# A classificação é uma escolha num conjunto fechado: esforço baixo basta.
 CLASSIFY_EFFORT: Effort = "low"
-REPLY_EFFORT: Effort = "medium"
+# Com medium, o raciocínio era quase todo o tempo da fala (cerca de 640 tokens,
+# 3,6 s), com a cliente esperando. Com low, a avaliação passou igual e a fala
+# caiu para 1,7 s. Sem raciocínio, o passo com autonomia deixou de chamar as
+# tools e escreveu o raciocínio na fala (ADR 0006).
+REPLY_EFFORT: Effort = "low"
 # O resumo só reorganiza uma conversa curta, sem regra a aplicar.
 SUMMARY_EFFORT: Effort = "low"
-# A pergunta aberta é uma fala também, com a escolha das leituras a mais. O
-# mesmo esforço da fala, até a avaliação dizer outra coisa (ADR 0006).
-ANSWER_EFFORT: Effort = "medium"
+ANSWER_EFFORT: Effort = "low"
 # O raciocínio do modelo conta no max_tokens. Folga para ele, sem deixar uma
 # resposta desandar.
 CLASSIFY_MAX_TOKENS = 2048
