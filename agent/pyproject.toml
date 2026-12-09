@@ -31,7 +31,7 @@ dev = [
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]
-# A tela do gerente (make ui). Opcional: a imagem do agente instala só as
+# A tela do gerente (make ui), num grupo à parte: a imagem do agente instala só as
 # dependências do projeto, e o CLI não precisa do Streamlit.
 ui = [
     "streamlit>=1.68.0",
