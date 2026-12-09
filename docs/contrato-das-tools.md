@@ -59,13 +59,15 @@ Na POC, o sistema de atendimento é simulado no SQLite do servidor (os casos e a
 | `for_customer.messages` | lista, em ordem cronológica | a conversa com o app |
 | `for_customer.messages[].author` | `customer` ou `app` | quem escreveu |
 | `for_customer.messages[].sent_at` | `DateTime` | |
-| `for_customer.messages[].text` | string | |
+| `for_customer.messages[].text` | string | com os dados pessoais de formato reconhecível trocados por marcadores, como `[CPF]` e `[CÓDIGO]` |
 | `for_manager.status` | `open` ou `closed` | |
 | `for_manager.opened_at` | `DateTime` | quando o app encaminhou o caso |
 | `for_manager.customer_id` | `CustomerID` | |
 | `for_manager.payment_id` | `PaymentID` | a transação que motivou o caso |
 
 A conversa é audiência `cliente` porque a cliente escreveu ou leu cada mensagem. Ela é texto da cliente e entra no prompt como dado, delimitado, nunca como instrução: é o vetor de prompt injection do cenário e vira caso de teste do verificador.
+
+Como é texto livre, a conversa pode trazer o que a classificação não cobre: o CPF, o cartão ou o código que um golpista pediu. O servidor mascara esses dados antes de devolvê-la, porque ela vai ao LLM ([ADR 0012](adr/0012-mascara-de-dados-pessoais-na-conversa.md)).
 
 ### `get_customer`
 

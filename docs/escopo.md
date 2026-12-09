@@ -47,6 +47,7 @@ Um atendimento de ponta a ponta: a cliente com um PIX retido, encaminhada do app
 - [x] Base de conhecimento do gerente com audiência por trecho e a tool `search_guidance` (BM25 no SQLite, filtro de audiência antes do ranking, abstenção)
 - [x] Avaliação da recuperação na CI: recall@k, MRR e abstenção num conjunto rotulado de perguntas
 - [x] Citações na fala sugerida, conferidas em código contra os trechos `cliente` recuperados
+- [x] Máscara dos dados pessoais de formato reconhecível na conversa da cliente com o app, no servidor, antes do LLM ([ADR 0012](adr/0012-mascara-de-dados-pessoais-na-conversa.md))
 
 ## Fora do escopo (e por quê)
 
