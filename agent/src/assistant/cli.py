@@ -251,7 +251,7 @@ class Session:
         if snapshot.interrupts:
             self.show("Este atendimento tem uma ação esperando a sua aprovação.")
             return await self._step(None, "resume")
-        if snapshot.next:
+        if _action_dropped(snapshot.next, snapshot.interrupts):
             self.show(STALLED_NOTICE)
         return False
 
@@ -336,13 +336,19 @@ class Session:
             return None
 
     async def _stalled(self) -> bool:
-        """O grafo parou no meio de um passo, sem pausa para aprovação: a ação caiu."""
+        """A ação aprovada caiu no meio: o grafo parou no nó act, sem pausa para aprovação."""
         snapshot = await self.graph.aget_state(self._config)
-        return bool(snapshot.next) and not snapshot.interrupts
+        return _action_dropped(snapshot.next, snapshot.interrupts)
 
     @property
     def _config(self) -> RunnableConfig:
         return thread_config(self.case_id)
+
+
+def _action_dropped(next_nodes: tuple[str, ...], interrupts: tuple[object, ...]) -> bool:
+    # Só o act tem efeito no banco. Uma rodada que caiu antes dele, numa
+    # leitura ou no LLM, não deixa nada pela metade: a próxima a substitui.
+    return "act" in next_nodes and not interrupts
 
 
 def valid_utf8(text: str) -> str:
