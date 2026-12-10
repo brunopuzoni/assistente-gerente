@@ -11,7 +11,7 @@ from mcp import Client
 
 from assistant import nodes
 from assistant.bank import UnavailableError
-from assistant.contract import CancelResult, Guidance, Passage, Payment
+from assistant.contract import CancelResult, Guidance, Handoff, Passage, Payment
 from assistant.graph import (
     INTENT_ROUTES,
     CaseGraph,
@@ -27,7 +27,7 @@ from assistant.graph import (
 )
 from assistant.nodes import REJECTED_NOTICE, REPHRASE_NOTICE, Deps
 from assistant.state import CancelProposal, CloseRequest, RecordProposal, checkpoint_serializer
-from tests.fake_server import FakeData, build_server
+from tests.fake_server import HANDOFF, FakeData, build_server
 from tests.fakes import FakeClassifier, FakeLanguageModel, LostResponseBank
 
 CASE = "case_01"
@@ -65,7 +65,8 @@ def test_every_intent_routes_to_a_node(graph: CaseGraph) -> None:
 
 def test_routers_end_the_round_when_there_is_nothing_to_do() -> None:
     summary = FakeLanguageModel().summary
-    assert route_round({"utterance": None, "close": None, "summary": summary}) == END
+    handoff = Handoff.model_validate(HANDOFF)
+    assert route_round({"handoff": handoff, "utterance": None, "close": None, "summary": summary}) == END
     assert route_by_intent({"intent": None}) == END
     assert route_proposal({"proposal": None}) == END
     assert route_approval({"approved": False}) == END
@@ -123,6 +124,24 @@ async def test_a_closed_case_is_not_summarized(
 
     assert out.get("summary") is None
     assert model.summarized == []
+
+
+@pytest.mark.anyio
+async def test_a_case_closed_elsewhere_only_shows_the_facts(
+    graph: CaseGraph, deps: Deps, data: FakeData, classifier: FakeClassifier
+) -> None:
+    await opened(graph, deps)
+    # O gerente encerra o caso na outra interface; o checkpoint daqui ainda o tem aberto.
+    data.cases[CASE]["for_manager"]["status"] = "closed"
+
+    out = await say(graph, deps, "Ela quer cancelar")
+    closing = await say(graph, deps, close=CloseRequest(resolution="payment_kept", notes="Notas."))
+
+    assert out["handoff"].for_manager.status == "closed"
+    assert classifier.seen == []
+    assert out["proposal"] is None
+    assert "__interrupt__" not in closing
+    assert data.effects("cancel_held_payment") == data.effects("record_case") == []
 
 
 @pytest.mark.anyio

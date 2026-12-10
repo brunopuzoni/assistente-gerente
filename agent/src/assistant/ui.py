@@ -190,7 +190,8 @@ def with_effect(
 
 def act(view: View, kind: TurnKind, label: str, action: Callable[[Attendance], Awaitable[Round]]) -> None:
     out = perform(view, action)
-    if out is not None:
+    # Uma rodada num caso encerrado na outra interface só leu os fatos: a tela trava, sem um cartão vazio.
+    if out is not None and not out.read_only:
         view.turns.append(Turn(kind, label, out.state))
     st.rerun()
 

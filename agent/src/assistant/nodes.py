@@ -120,18 +120,17 @@ def start_round(state: CaseState) -> CaseState:
 
 
 async def load_case(state: CaseState, deps: Deps) -> CaseState:
-    """Carrega o caso na primeira rodada e relê a transação em todas.
+    """Relê o caso e a transação em toda rodada, e carrega a cliente na primeira.
 
-    O caso e a cliente não mudam durante o atendimento. A transação muda: o
-    antifraude pode liberá-la, e a fala e a proposta precisam do estado atual.
+    A cliente não muda durante o atendimento. O caso muda: o gerente pode
+    encerrá-lo na outra interface (o CLI e a tela dividem o checkpoint), e o
+    checkpoint mostraria o caso aberto. A transação também: o antifraude pode
+    liberá-la, e a fala e a proposta precisam do estado atual.
     """
-    if "handoff" in state and "customer" in state:
-        handoff = state["handoff"]
-        update: CaseState = {}
-    else:
-        handoff = await deps.bank.get_handoff(state["case_id"])
-        customer = await deps.bank.get_customer(handoff.for_manager.customer_id)
-        update = {"handoff": handoff, "customer": customer}
+    handoff = await deps.bank.get_handoff(state["case_id"])
+    update: CaseState = {"handoff": handoff}
+    if "customer" not in state:
+        update["customer"] = await deps.bank.get_customer(handoff.for_manager.customer_id)
     payment = await deps.bank.get_payment(handoff.for_manager.payment_id)
     update["payment"] = payment
     before = state.get("payment")

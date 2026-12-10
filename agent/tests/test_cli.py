@@ -243,6 +243,23 @@ async def test_a_case_that_does_not_open_keeps_the_current_one(
 
 
 @pytest.mark.anyio
+@pytest.mark.parametrize("line", ["Ela quer cancelar", "/fatos"])
+async def test_a_case_closed_on_the_screen_locks_the_cli(
+    graph: CaseGraph, deps: Deps, data: FakeData, classifier: FakeClassifier, line: str
+) -> None:
+    def close_on_the_screen() -> str:
+        data.cases[CASE]["for_manager"]["status"] = "closed"
+        return line
+
+    terminal = await talk(graph, deps, close_on_the_screen, "Ela quer cancelar", "/sair")
+
+    assert "Este atendimento já está encerrado." in terminal.output
+    assert terminal.lines[-1] == CLOSED_NOTICE
+    assert classifier.seen == []
+    assert data.effects("cancel_held_payment") == []
+
+
+@pytest.mark.anyio
 async def test_reopening_asks_the_pending_approval_first(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
     config = thread_config(CASE)
     await graph.ainvoke(round_input(CASE), config, context=deps)

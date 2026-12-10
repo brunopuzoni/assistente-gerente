@@ -41,15 +41,26 @@ def test_start_round_clears_the_previous_output() -> None:
 
 
 @pytest.mark.anyio
-async def test_load_case_reads_the_case_once_and_the_payment_every_round(deps: Deps, data: FakeData) -> None:
+async def test_load_case_reads_the_customer_once_and_the_case_and_payment_every_round(
+    deps: Deps, data: FakeData
+) -> None:
     state = await loaded(deps)
     data.payments["pay_01"]["for_manager"] = {"status": "released"}
+    # Encerrado na outra interface, entre uma rodada e outra.
+    data.cases["case_01"]["for_manager"]["status"] = "closed"
 
     second = await nodes.load_case(state, deps)
 
-    assert set(second) == {"payment", "status_change"}
+    assert set(second) == {"handoff", "payment", "status_change"}
+    assert second["handoff"].for_manager.status == "closed"
     assert second["payment"].for_manager.status == "released"
-    assert [name for name, _ in data.calls] == ["get_handoff", "get_customer", "get_payment", "get_payment"]
+    assert [name for name, _ in data.calls] == [
+        "get_handoff",
+        "get_customer",
+        "get_payment",
+        "get_handoff",
+        "get_payment",
+    ]
 
 
 @pytest.mark.anyio

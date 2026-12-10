@@ -318,3 +318,29 @@ def test_without_the_queue_the_case_still_opens(app: AppTest, monkeypatch: pytes
         "O caso aberto continua; a fila tenta de novo no próximo clique."
     ]
     assert app.title[0].value == "Atendimento case_01"
+
+
+def test_a_case_closed_in_the_cli_opens_closed_on_the_screen(app: AppTest, data: FakeData) -> None:
+    app.run()
+    data.cases["case_01"]["for_manager"]["status"] = "closed"
+
+    # Uma sessão nova da tela, com o checkpoint ainda do caso aberto.
+    reloaded = AppTest.from_file(str(SCRIPT), default_timeout=10)
+    reloaded.run()
+
+    assert "Atendimento encerrado." in text_of(say(reloaded))
+    assert reloaded.chat_input[0].disabled
+
+
+def test_a_case_closed_elsewhere_locks_the_open_screen(
+    app: AppTest, data: FakeData, classifier: FakeClassifier
+) -> None:
+    app.run()
+    data.cases["case_01"]["for_manager"]["status"] = "closed"
+
+    app.chat_input[0].set_value("Ela quer cancelar").run()
+
+    assert "Atendimento encerrado." in text_of(say(app))
+    assert app.chat_input[0].disabled
+    assert classifier.seen == []
+    assert "Ela quer cancelar" not in text_of(say(app))

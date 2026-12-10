@@ -270,6 +270,9 @@ class Session:
                 if status_change := out.state.get("status_change"):
                     self.show(f"Atenção: {status_change}")
                 self.show(_facts(out.state))
+                if out.read_only:
+                    self.closed = True
+                    self.show(f"\nEste atendimento já está encerrado. {NEXT_CASE_HINT}")
             case "/conversa":
                 self.show(format_conversation(await self.attendance.conversation()))
             case "/retomar":
@@ -336,6 +339,10 @@ class Session:
                 if await self.attendance.stalled():
                     self.show(STALLED_NOTICE)
                 return False
+            if out.read_only:
+                # Encerrado na tela entre uma linha e outra: a rodada só leu os fatos.
+                self.show(f"Este atendimento já está encerrado. {NEXT_CASE_HINT}")
+                return True
             if summary := format_round(out.state, after_approval=after_approval):
                 self.show(summary)
             if out.proposal is None:
