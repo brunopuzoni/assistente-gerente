@@ -66,6 +66,51 @@ func (h handlers) getHandoff(ctx context.Context, req *mcp.CallToolRequest, in c
 	}, nil
 }
 
+type listCasesInput struct{}
+
+type caseListOutput struct {
+	Cases []caseSummary `json:"cases" jsonschema:"os casos da carteira, do encaminhado há mais tempo para o mais recente, até 50"`
+}
+
+// caseSummary não tem for_customer: a fila é do gerente, e nada dela vai à
+// cliente.
+type caseSummary struct {
+	ID         domain.CaseID         `json:"id"`
+	ForManager caseSummaryForManager `json:"for_manager"`
+}
+
+type caseSummaryForManager struct {
+	Status       domain.CaseStatus `json:"status"`
+	OpenedAt     time.Time         `json:"opened_at" jsonschema:"quando o app encaminhou o caso"`
+	CustomerName string            `json:"customer_name"`
+	AmountCents  int64             `json:"amount_cents" jsonschema:"valor da transação que motivou o caso, em centavos"`
+}
+
+func (h handlers) listCases(ctx context.Context, req *mcp.CallToolRequest, _ listCasesInput) (*mcp.CallToolResult, caseListOutput, error) {
+	sub, err := managerID(ctx, req)
+	if err != nil {
+		return nil, caseListOutput{}, err
+	}
+	cs, err := h.store.Cases(ctx, sub)
+	if err != nil {
+		return nil, caseListOutput{}, toolError(ctx, h.logger, "list_cases", err)
+	}
+
+	out := caseListOutput{Cases: make([]caseSummary, len(cs))}
+	for i, c := range cs {
+		out.Cases[i] = caseSummary{
+			ID: c.ID,
+			ForManager: caseSummaryForManager{
+				Status:       c.Status,
+				OpenedAt:     c.OpenedAt.In(brt),
+				CustomerName: c.CustomerName,
+				AmountCents:  c.AmountCents,
+			},
+		}
+	}
+	return nil, out, nil
+}
+
 type recordInput struct {
 	CaseID         domain.CaseID         `json:"case_id"`
 	Outcome        domain.CaseResolution `json:"outcome" jsonschema:"o desfecho do atendimento"`

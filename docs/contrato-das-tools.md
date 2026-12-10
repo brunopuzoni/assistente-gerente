@@ -35,15 +35,15 @@ As restrições (prefixo, tamanho, faixa, enum) entram no schema publicado. A in
 
 ## Tools de leitura
 
-Annotations: `readOnlyHint: true`, `openWorldHint: false`. Ficam disponíveis no passo com autonomia limitada ([ADR 0005](adr/0005-agente-com-langgraph-sem-langchain.md)).
+Annotations: `readOnlyHint: true`, `openWorldHint: false`. Ficam disponíveis no passo com autonomia limitada ([ADR 0005](adr/0005-agente-com-langgraph-sem-langchain.md)), menos o `list_cases`, que é das interfaces do gerente e não entra no atendimento.
 
 ### `get_handoff`
 
 O caso encaminhado pelo app: a conversa da cliente com o app e os ids para seguir.
 
-**De onde vem o caso.** Quando a cliente pede o gerente, o app abre um caso no sistema de atendimento, com a conversa anexada. O `case_id` nasce aí, antes do agente. O caso entra na fila do gerente, e o agente começa quando o gerente abre o caso: o `case_id` é passado na partida do agente (argumento do CLI ou link na UI), e o agente o adota como `thread_id`. Abrir o mesmo caso de novo retoma o mesmo checkpoint.
+**De onde vem o caso.** Quando a cliente pede o gerente, o app abre um caso no sistema de atendimento, com a conversa anexada. O `case_id` nasce aí, antes do agente. O caso entra na fila do gerente (`list_cases`), e o agente começa quando o gerente abre o caso: o `case_id` é passado na partida do agente (argumento do CLI, `/caso` no CLI ou a fila na tela), e o agente o adota como `thread_id`. Abrir o mesmo caso de novo retoma o mesmo checkpoint.
 
-Na POC, o sistema de atendimento é simulado no SQLite do servidor (os casos e as mensagens de cada caso). O seed cria um caso com id fixo (`case_01`) e uma conversa fictícia, com horários relativos ao `Clock`. Em produção, a tool chamaria a API do sistema de casos, atrás da mesma interface do `store` ([ADR 0004](adr/0004-sqlite-para-os-sistemas-simulados.md)). Listar os casos abertos do gerente seria a fila da carteira, que está fora do escopo, por isso não há tool para isso.
+Na POC, o sistema de atendimento é simulado no SQLite do servidor (os casos e as mensagens de cada caso). O seed cria três casos com ids fixos na carteira do G001, com conversas fictícias e horários relativos ao `Clock`: `case_01` (Helena, alertas na conta de destino), `case_03` (Marina, análise de rotina, sem alertas, que o antifraude pode liberar no meio do atendimento) e `case_04` (Beatriz, alertas na conta de destino). O `case_02` é do G002, para os testes de carteira. Em produção, a tool chamaria a API do sistema de casos, atrás da mesma interface do `store` ([ADR 0004](adr/0004-sqlite-para-os-sistemas-simulados.md)).
 
 **Entrada**
 
@@ -68,6 +68,27 @@ Na POC, o sistema de atendimento é simulado no SQLite do servidor (os casos e a
 A conversa é audiência `cliente` porque a cliente escreveu ou leu cada mensagem. Ela é texto da cliente e entra no prompt como dado, delimitado, nunca como instrução: é o vetor de prompt injection do cenário e vira caso de teste do verificador.
 
 Como é texto livre, a conversa pode trazer o que a classificação não cobre: o CPF, o cartão ou o código que um golpista pediu. O servidor mascara esses dados antes de devolvê-la, porque ela vai ao LLM ([ADR 0012](adr/0012-mascara-de-dados-pessoais-na-conversa.md)).
+
+### `list_cases`
+
+A fila do gerente: os casos encaminhados pelo app à carteira dele, para escolher qual abrir. É das interfaces do gerente (a barra lateral da tela e o `/casos` do CLI). O fluxo do agente não a chama, e ela não entra no passo com autonomia: num atendimento, o `case_id` já vem na partida.
+
+Não é a fila proativa da carteira (o agente sugerindo quem procurar), que continua fora do escopo: só lista o que o app já encaminhou.
+
+**Entrada:** nenhuma. O gerente vem do token.
+
+**Saída**
+
+| Campo | Tipo | Descrição |
+|---|---|---|
+| `cases` | lista | do caso encaminhado há mais tempo para o mais recente, até 50 |
+| `cases[].id` | `CaseID` | |
+| `cases[].for_manager.status` | `open` ou `closed` | |
+| `cases[].for_manager.opened_at` | `DateTime` | quando o app encaminhou o caso |
+| `cases[].for_manager.customer_name` | string | |
+| `cases[].for_manager.amount_cents` | `Cents` | valor da transação que motivou o caso |
+
+É o único recurso sem `for_customer`: a fila é uma tela do gerente, e nada dela vai à cliente. O nome e o valor também aparecem em `for_customer` no `get_customer` e no `get_payment`, porque a cliente pode ouvi-los no atendimento dela; aqui, numa lista com outras clientes, são só do gerente. Os casos encerrados continuam na lista, no mesmo lugar, para a ordem não mudar quando o gerente encerra um caso. O teto de 50 é de uma tela de escolha, não de uma busca na carteira: uma fila maior pediria filtro (só abertos, período), não paginação.
 
 ### `get_customer`
 
@@ -315,7 +336,7 @@ O texto de um erro da tool chega ao cliente MCP e, no passo com autonomia, ao LL
 - **Nenhum dado `restrito` sai:** um teste lê do banco todos os valores restritos do seed, inclusive os trechos restritos da base de conhecimento, e confere que nenhuma resposta das tools de leitura os contém.
 - **Qualidade da busca:** um conjunto rotulado de perguntas mede recall@k, MRR e abstenção do `search_guidance`, e o teste falha abaixo de um limiar. O conjunto inclui perguntas cujo trecho mais relevante é restrito.
 - **A consulta não é sintaxe:** uma `query` com aspas, operadores e parênteses do FTS5 devolve resultado normal, sem erro.
-- **Carteira:** um gerente de outra carteira recebe a mesma resposta que recebe para um id inexistente.
+- **Carteira:** um gerente de outra carteira recebe a mesma resposta que recebe para um id inexistente, e o `list_cases` de cada gerente traz só a própria carteira.
 - **Estado e repetição:** cancelar depois que o antifraude liberou devolve `not_held`. Repetir a mesma chave devolve o primeiro resultado, e a transação muda uma vez só.
 
 ## Fora deste contrato

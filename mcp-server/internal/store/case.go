@@ -61,6 +61,59 @@ func (s *Store) Case(ctx context.Context, managerID string, id domain.CaseID) (C
 	return c, nil
 }
 
+// CaseSummary é um caso na fila do gerente, com o que basta para escolher qual
+// abrir.
+type CaseSummary struct {
+	ID           domain.CaseID
+	Status       domain.CaseStatus
+	OpenedAt     time.Time
+	CustomerName string
+	AmountCents  int64
+}
+
+// MaxListedCases é o teto da fila devolvida por Cases: a lista vai para uma
+// tela de escolha, não para uma busca na carteira inteira.
+const MaxListedCases = 50
+
+// Cases devolve os casos da carteira do gerente, do encaminhado há mais tempo
+// para o mais recente. Os encerrados ficam na lista, no mesmo lugar: a ordem
+// não muda quando o gerente encerra um caso no meio da navegação.
+func (s *Store) Cases(ctx context.Context, managerID string) ([]CaseSummary, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT c.id, c.status, c.opened_at, cu.name, p.amount_cents
+		FROM cases c
+		JOIN customers cu ON cu.id = c.customer_id
+		JOIN payments p ON p.id = c.payment_id
+		WHERE cu.manager_id = ?
+		ORDER BY c.opened_at, c.id
+		LIMIT ?`,
+		managerID, MaxListedCases,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("casos da carteira: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	cases := []CaseSummary{}
+	for rows.Next() {
+		var (
+			c        CaseSummary
+			openedAt string
+		)
+		if err := rows.Scan(&c.ID, &c.Status, &openedAt, &c.CustomerName, &c.AmountCents); err != nil {
+			return nil, fmt.Errorf("casos da carteira: %w", err)
+		}
+		if c.OpenedAt, err = parseTime(openedAt); err != nil {
+			return nil, err
+		}
+		cases = append(cases, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("casos da carteira: %w", err)
+	}
+	return cases, nil
+}
+
 // lookupCase é a única consulta de caso com a carteira: toda busca de caso,
 // de leitura ou de efeito, passa por aqui. Devolve o caso sem a conversa.
 func lookupCase(ctx context.Context, q querier, managerID string, id domain.CaseID) (Case, error) {
