@@ -1,5 +1,5 @@
-// Command devdb prepara o banco de desenvolvimento: apaga, migra e semeia o
-// caso fictício da demo, e simula o antifraude liberando uma transação.
+// Command devdb prepara o banco de desenvolvimento: apaga, migra e semeia os
+// casos fictícios da demo, e simula o antifraude liberando uma transação.
 //
 // Só para desenvolvimento.
 package main
@@ -68,7 +68,7 @@ func reset(ctx context.Context, args []string, stdout io.Writer, clk clock.Clock
 	if err := store.Seed(ctx, db, clk); err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(stdout, "banco recriado em %s, com o caso %s\n", path, store.SeedCaseID)
+	_, err = fmt.Fprintf(stdout, "banco recriado em %s, com os casos %s, %s e %s\n", path, store.SeedCaseID, store.SeedRoutineCaseID, store.SeedSpareCaseID)
 	return err
 }
 
