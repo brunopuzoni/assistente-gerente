@@ -42,6 +42,17 @@ async def test_manager_reads_the_seed_case() -> None:
 
 
 @pytest.mark.parametrize(
+    ("token_env", "want"),
+    [("E2E_TOKEN_G001", ["case_01", "case_03", "case_04"]), ("E2E_TOKEN_G002", ["case_02"])],
+)
+async def test_each_manager_lists_only_the_own_queue(token_env: str, want: list[str]) -> None:
+    async with BankClient.connect(settings(token_env)) as bank:
+        queue = await bank.list_cases()
+
+    assert [c.id for c in queue.cases] == want
+
+
+@pytest.mark.parametrize(
     ("tool", "arg"),
     [("get_handoff", "case_01"), ("get_customer", "cus_01"), ("get_payment", "pay_01")],
 )

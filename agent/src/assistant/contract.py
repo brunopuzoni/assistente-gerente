@@ -66,6 +66,26 @@ class Handoff(_Model):
     for_manager: HandoffForManager
 
 
+class CaseSummaryForManager(ForManager):
+    status: Literal["open", "closed"]
+    opened_at: AwareDatetime
+    customer_name: str
+    amount_cents: Cents
+
+
+class CaseSummary(_Model):
+    """Item de list_cases. Não tem for_customer: a fila é do gerente."""
+
+    id: CaseID
+    for_manager: CaseSummaryForManager
+
+
+class CaseList(_Model):
+    """Saída de list_cases, do caso encaminhado há mais tempo para o mais recente."""
+
+    cases: tuple[CaseSummary, ...]
+
+
 class CustomerForCustomer(ForCustomer):
     name: str
     account_status: Literal["active", "blocked"]

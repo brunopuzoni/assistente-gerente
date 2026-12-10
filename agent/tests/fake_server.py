@@ -112,6 +112,19 @@ class FakeData:
         # Chave de idempotência -> (entrada, resultado da primeira execução).
         self.keys: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
 
+    def add_second_case(self) -> None:
+        """Um segundo caso na carteira, encaminhado depois do case_01, para os testes da troca de caso."""
+        handoff = copy.deepcopy(HANDOFF)
+        handoff["id"] = "case_03"
+        handoff["for_manager"].update(opened_at="2026-12-05T15:00:00-03:00", customer_id="cus_03", payment_id="pay_05")
+        customer = copy.deepcopy(CUSTOMER)
+        customer["id"] = "cus_03"
+        customer["for_customer"]["name"] = "Marina Costa"
+        payment = copy.deepcopy(HELD_PAYMENT)
+        payment["id"] = "pay_05"
+        payment["for_customer"].update(amount_cents=420000, recipient_name="Clínica Veterinária Patas")
+        self.cases["case_03"], self.customers["cus_03"], self.payments["pay_05"] = handoff, customer, payment
+
     def effects(self, tool: str) -> list[dict[str, Any]]:
         """As chamadas a uma tool com efeito, na ordem em que chegaram."""
         return [args for name, args in self.calls if name == tool]
@@ -124,6 +137,23 @@ def build_server(data: FakeData) -> MCPServer:
     def get_handoff(case_id: str) -> CallToolResult:
         data.calls.append(("get_handoff", {"case_id": case_id}))
         return _found(data.cases.get(case_id))
+
+    @server.tool()
+    def list_cases() -> CallToolResult:
+        data.calls.append(("list_cases", {}))
+        cases = [
+            {
+                "id": case["id"],
+                "for_manager": {
+                    "status": case["for_manager"]["status"],
+                    "opened_at": case["for_manager"]["opened_at"],
+                    "customer_name": data.customers[case["for_manager"]["customer_id"]]["for_customer"]["name"],
+                    "amount_cents": data.payments[case["for_manager"]["payment_id"]]["for_customer"]["amount_cents"],
+                },
+            }
+            for case in sorted(data.cases.values(), key=lambda c: c["for_manager"]["opened_at"])
+        ]
+        return CallToolResult(content=[], structured_content={"cases": cases})
 
     @server.tool()
     def get_customer(customer_id: str) -> CallToolResult:
