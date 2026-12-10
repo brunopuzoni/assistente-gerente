@@ -69,5 +69,11 @@ O gerente (`user.id`, o `sub` do token) entra só no span, para rastrear uma cha
 - Dependências novas no servidor: o SDK do OpenTelemetry para Go e os exportadores OTLP por HTTP, e o `logr`, a interface de log que o OpenTelemetry pede para os próprios erros.
 - O dashboard depende dos nomes da convenção. Uma versão nova da convenção pede revisar o dashboard junto.
 - Os buckets abaixo de 10 ms são um desvio consciente da convenção, registrado aqui.
-- Cada sessão do CLI é uma série própria no Prometheus (`service.instance.id`), e o primeiro valor exportado de uma série não entra num `increase()`. Os painéis do período no dashboard do agente somam o máximo de cada sessão (`max_over_time`), e os gráficos ao longo do tempo perdem a primeira leitura de cada sessão. O receptor OTLP do Prometheus não usa o início do contador para corrigir isso.
+- **O primeiro valor de uma série não entra num `increase()`.** O `increase()` precisa de duas leituras, e uma série nasce já com o valor da primeira exportação. Com o volume da demo, são justamente os eventos raros que somem: uma recusa, um erro, o primeiro encerramento, cada sessão do CLI (`service.instance.id`) e cada versão nova do servidor. As flags do Prometheus para o início do contador (`created-timestamp-zero-ingestion`, `use-start-timestamps`) foram testadas e só ajudam quando o processo subiu dentro da janela do painel. Os dois dashboards contam cada série assim:
+  - se ela já existia no começo da janela, pelo `increase()`;
+  - se nasceu dentro da janela, pelo `increase()` mais a primeira leitura (`min_over_time`);
+  - se só tem uma leitura, pelo valor dela.
+
+  Conferido contra as amostras brutas: o total de chamadas bateu por tool. Os gráficos ao longo do tempo usam a mesma conta em janelas que olham para frente (`offset` negativo): o Grafana alinha o fim da consulta ao passo e cortaria a última barra, que na demo é a do atendimento em curso.
+- Com o `.env` da demo, o servidor descartável do `make agent-e2e` também exporta, e de propósito: os testes geram volume e os desfechos que um atendimento raramente causa, como as recusas e os erros. As séries dele saem com `service_version="dev"`, porque o binário é compilado sem a versão, e o `make mcp-run` grava o commit. Um filtro por esse rótulo separa um tráfego do outro.
 - Em produção, o coletor seria o do banco, e os mesmos atributos valeriam. Nada sai para um serviço de terceiros.
