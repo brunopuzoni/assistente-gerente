@@ -16,6 +16,7 @@ from assistant.attendance import (
     LastReply,
     NothingToResumeError,
     Round,
+    suggested_resolution,
 )
 from assistant.bank import NotFoundError, UnavailableError
 from assistant.graph import CaseGraph
@@ -79,6 +80,21 @@ async def test_approval_runs_the_action_once_even_if_answered_twice(
     assert out.proposal is None
     assert out.state.get("notice") == "Transação cancelada."
     assert len(data.effects("cancel_held_payment")) == 1
+
+
+@pytest.mark.anyio
+async def test_the_cancelled_outcome_is_suggested_after_the_cancel_and_after_rereading(
+    graph: CaseGraph, deps: Deps
+) -> None:
+    session = attendance(graph, deps)
+    opened = await session.open()
+    await session.say(CANCEL)
+    cancelled = await session.answer(approve=True)
+    reread = await session.refresh()
+
+    assert suggested_resolution(opened.state) is None
+    assert suggested_resolution(cancelled.state) == "payment_cancelled"
+    assert suggested_resolution(reread.state) == "payment_cancelled"
 
 
 @pytest.mark.anyio

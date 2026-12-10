@@ -7,7 +7,7 @@ from langgraph.types import Command
 from mcp import Client
 
 from assistant.bank import BankClient, NotFoundError, UnavailableError
-from assistant.cli import CLOSED_NOTICE, STALLED_NOTICE, Session, format_facts, main, read_line
+from assistant.cli import CLOSE_AFTER_CANCEL_HINT, CLOSED_NOTICE, STALLED_NOTICE, Session, format_facts, main, read_line
 from assistant.contract import CaseID, Handoff
 from assistant.graph import CaseGraph, round_input, thread_config
 from assistant.nodes import REJECTED_NOTICE, Deps
@@ -133,8 +133,33 @@ async def test_cancel_runs_once_after_the_manager_says_yes(graph: CaseGraph, dep
     terminal = await talk(graph, deps, "Ela quer cancelar", "sim")
 
     assert "Proposta: cancelar o PIX" in terminal.output
-    assert terminal.lines[-1] == "Aviso: Transação cancelada."
+    assert terminal.lines[-2:] == ["Aviso: Transação cancelada.", CLOSE_AFTER_CANCEL_HINT]
     assert len(data.effects("cancel_held_payment")) == 1
+
+
+@pytest.mark.anyio
+async def test_after_a_cancel_enter_closes_with_the_cancelled_outcome(
+    graph: CaseGraph, deps: Deps, data: FakeData
+) -> None:
+    terminal = await talk(graph, deps, "Ela quer cancelar", "sim", "/encerrar", "", "Valor volta à cliente.", "sim")
+
+    assert any("(Enter para 2)" in p for p in terminal.prompts)
+    assert data.effects("record_case")[0]["outcome"] == "payment_cancelled"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("approve", ["sim", "não"], ids=["refused_by_the_bank", "refused_by_the_manager"])
+async def test_without_a_cancel_nothing_is_suggested(
+    graph: CaseGraph, deps: Deps, data: FakeData, approve: str
+) -> None:
+    if approve == "sim":
+        data.payments["pay_01"]["for_manager"] = {"status": "released"}
+
+    terminal = await talk(graph, deps, "Ela quer cancelar", approve, "/encerrar", "", "/sair")
+
+    assert CLOSE_AFTER_CANCEL_HINT not in terminal.lines
+    assert "Desfecho inválido. Nada foi registrado." in terminal.output
+    assert data.effects("record_case") == []
 
 
 @pytest.mark.anyio

@@ -17,7 +17,7 @@ from importlib.metadata import version
 from pydantic import TypeAdapter, ValidationError
 
 from assistant import telemetry
-from assistant.attendance import Attendance, Round
+from assistant.attendance import Attendance, Round, suggested_resolution
 from assistant.bank import BankClient, BankError, NotFoundError
 from assistant.claude import ClaudeLLM
 from assistant.config import ConfigError, Settings
@@ -58,6 +58,10 @@ HELP = """Digite o que a cliente perguntou ou pediu, numa frase. Comandos:
 
 NEXT_CASE_HINT = "Veja a fila com /casos, abra outro com /caso ID ou saia com /sair."
 CLOSED_NOTICE = f"Este atendimento está encerrado. {NEXT_CASE_HINT}"
+
+CLOSE_AFTER_CANCEL_HINT = (
+    "Quando terminar a conversa, encerre com /encerrar: o desfecho pagamento cancelado já vem sugerido."
+)
 
 CASE_STATUS_LABELS = {"open": "aberto", "closed": "encerrado"}
 
@@ -345,6 +349,8 @@ class Session:
                 return True
             if summary := format_round(out.state, after_approval=after_approval):
                 self.show(summary)
+            if after_approval and not out.ended and suggested_resolution(out.state) is not None:
+                self.show(CLOSE_AFTER_CANCEL_HINT)
             if out.proposal is None:
                 if out.ended:
                     self.show(f"Atendimento encerrado. {NEXT_CASE_HINT}")
@@ -368,8 +374,10 @@ class Session:
 
     async def _ask_close(self) -> CloseRequest | None:
         options = "  ".join(f"{key}) {label}" for key, (_, label) in RESOLUTIONS.items())
-        choice = await self.ask(f"Desfecho? {options}: ")
-        resolution = RESOLUTIONS.get((choice or "").strip())
+        suggested = _resolution_key(suggested_resolution(await self.attendance.state()))
+        hint = f" (Enter para {suggested})" if suggested else ""
+        choice = (await self.ask(f"Desfecho? {options}{hint}: ") or "").strip() or suggested
+        resolution = RESOLUTIONS.get(choice or "")
         if resolution is None:
             self.show("Desfecho inválido. Nada foi registrado.")
             return None
@@ -379,6 +387,10 @@ class Session:
         except ValidationError:
             self.show("As notas precisam ter de 1 a 2000 caracteres. Nada foi registrado.")
             return None
+
+
+def _resolution_key(resolution: CaseResolution | None) -> str | None:
+    return next((key for key, (value, _) in RESOLUTIONS.items() if value == resolution), None)
 
 
 def _facts(state: CaseState) -> str:

@@ -141,6 +141,11 @@ def test_approving_a_cancel_runs_it_once(app: AppTest, data: FakeData) -> None:
     # O selo acompanha o cancelamento, sem o aviso de mudança: quem mudou foi o gerente.
     assert "Cancelada" in text_of(app.columns[4])
     assert not app.warning
+    # A sugestão de encerrar: o formulário aberto, com o desfecho marcado.
+    assert [m.value for m in app.success] == [ui.CLOSE_AFTER_CANCEL_MESSAGE]
+    close = next(e for e in app.expander if e.label == "Encerrar o atendimento")
+    assert close.proto.expanded
+    assert app.selectbox[0].value == "2"
 
 
 def test_refusing_a_cancel_changes_nothing(app: AppTest, data: FakeData) -> None:

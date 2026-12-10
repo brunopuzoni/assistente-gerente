@@ -32,6 +32,7 @@ from assistant.attendance import (
     Pending,
     Round,
     rate,
+    suggested_resolution,
 )
 from assistant.bank import BankClient, BankError, NotFoundError
 from assistant.claude import ClaudeLLM
@@ -45,6 +46,10 @@ from assistant.nodes import Deps
 from assistant.state import CaseState, CloseRequest
 
 DEFAULT_CASE = "case_01"
+CLOSE_AFTER_CANCEL_MESSAGE = (
+    "Transação cancelada. Quando terminar a conversa, encerre o atendimento: "
+    "o desfecho pagamento cancelado já vem marcado."
+)
 DEFAULT_GRAFANA_URL = "http://localhost:3000"
 STYLE = Path(__file__).with_name("ui.css")
 
@@ -183,6 +188,7 @@ def with_effect(
             case CancelResult(outcome="cancelled") if not out.ended:
                 await attendance.refresh()
                 view.own_change = True
+                view.message = CLOSE_AFTER_CANCEL_MESSAGE
         return out
 
     return run
@@ -411,8 +417,16 @@ def _feedback(view: View) -> None:
 
 
 def _close_form(view: View) -> None:
-    with st.expander("Encerrar o atendimento", icon=":material/task_alt:"), st.form("close", border=False):
-        key = st.selectbox("Desfecho", list(RESOLUTIONS), format_func=lambda k: RESOLUTIONS[k][1])
+    keys = list(RESOLUTIONS)
+    suggested = suggested_resolution(view.state) if view.state is not None else None
+    index = next((i for i, k in enumerate(keys) if RESOLUTIONS[k][0] == suggested), 0)
+    # Depois do cancelamento, o formulário já aparece aberto e com o desfecho marcado.
+    expanded = suggested is not None and not view.closed
+    with (
+        st.expander("Encerrar o atendimento", icon=":material/task_alt:", expanded=expanded),
+        st.form("close", border=False),
+    ):
+        key = st.selectbox("Desfecho", keys, index=index, format_func=lambda k: RESOLUTIONS[k][1])
         notes = st.text_area("Notas do atendimento", max_chars=2000, placeholder="O que foi combinado com a cliente")
         if not st.form_submit_button("Encerrar", disabled=view.blocked, icon=":material/task_alt:"):
             return

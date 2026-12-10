@@ -14,7 +14,7 @@ from langgraph.types import Command
 from opentelemetry.trace import SpanContext
 
 from assistant import telemetry
-from assistant.contract import CancelResult, CaseID, Handoff, RecordResult
+from assistant.contract import CancelResult, CaseID, CaseResolution, Handoff, RecordResult
 from assistant.graph import CaseGraph, round_input, thread_config
 from assistant.nodes import Deps
 from assistant.state import CaseState, CloseRequest, Proposal, SuggestedReply
@@ -206,6 +206,23 @@ def rate(last: LastReply | None, *, useful: bool) -> Rating:
     )
     last.rated = True
     return "sent" if sent else "telemetry_off"
+
+
+def suggested_resolution(state: CaseState) -> CaseResolution | None:
+    """O desfecho que o encerramento já traz marcado: o do PIX que este caso cancelou.
+
+    É só uma sugestão da interface. O encerramento continua sendo pedido pelo
+    gerente, com as notas dele e uma aprovação à parte: depois do
+    cancelamento, a conversa ainda segue (o valor que volta, a orientação de
+    segurança).
+    """
+    match state.get("result"):
+        case CancelResult(outcome="cancelled"):
+            return "payment_cancelled"
+    # Rodadas depois do cancelamento já releram a transação.
+    if state["payment"].for_manager.status == "cancelled":
+        return "payment_cancelled"
+    return None
 
 
 def _action_dropped(next_nodes: tuple[str, ...], interrupts: tuple[object, ...]) -> bool:
