@@ -82,5 +82,6 @@ Com a interface `Retriever` e o conjunto rotulado prontos, a comparação é bar
 - O teste de "nenhum restrito sai" passa a cobrir os trechos restritos da base.
 - **Limite conhecido da busca lexical:** uma pergunta com outras palavras para o mesmo assunto ("quanto tempo demora a análise" contra "prazo") fica sem resposta. É o que a busca híbrida resolveria. No agente, o efeito é menor no passo com autonomia, porque o LLM escreve a pergunta da tool e tende a usar o vocabulário da descrição dela.
 - O agente ganha a verificação de citações dentro do verificador de vazamento.
+- **Os trechos que dizem o que não falar são só leitura do gerente.** Eles vão para o briefing, e nenhum código os usa: o verificador tem a própria lista fixa de termos e não barra uma promessa de prazo ou de resultado. Ligar as restrições da base ao verificador fica nas [ideias futuras](../escopo.md#ideias-futuras).
 - O corpus é escrito com apoio de IA e revisado. Como é fictício, uma regra simplificada é aceitável. Uma regra que contradiga o que o app já disse à cliente não é.
 - Em produção, a base viria de um sistema de gestão de conhecimento com a própria classificação, e a interface `Retriever` seria implementada sobre ele.
