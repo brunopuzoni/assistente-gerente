@@ -3,7 +3,8 @@
 O Streamlit roda o script de novo a cada clique. O estado do atendimento
 não vive aqui: vive no checkpoint, com o case_id como thread_id. Cada ação
 abre as conexões, roda uma operação do attendance e fecha tudo; entre um
-clique e outro, a sessão do Streamlit guarda só dados (a View).
+clique e outro, a sessão do Streamlit guarda só dados (uma View por caso).
+A barra lateral lista a fila da carteira e troca de caso sem fechar nenhum.
 """
 
 import asyncio
@@ -36,7 +37,7 @@ from assistant.bank import BankClient, BankError, NotFoundError
 from assistant.claude import ClaudeLLM
 from assistant.cli import RESOLUTIONS, STALLED_NOTICE, format_proposal
 from assistant.config import ConfigError, Settings
-from assistant.contract import CancelResult, CaseID, Passage, PaymentStatus
+from assistant.contract import CancelResult, CaseID, CaseList, CaseSummaryForManager, Passage, PaymentStatus
 from assistant.formatting import format_brl, format_dt
 from assistant.graph import build_graph, sqlite_checkpointer
 from assistant.llm import NoLanguageModel
@@ -103,6 +104,12 @@ async def connect(case_id: CaseID, last_reply: LastReply | None) -> AsyncIterato
         # Sem chave, a tela segue só com os fatos, como o CLI (ADR 0006).
         llm = ClaudeLLM.from_settings(settings) or NoLanguageModel()
         yield Attendance(build_graph(checkpointer), Deps(bank=bank, classifier=llm, model=llm), case_id, last_reply)
+
+
+async def fetch_queue() -> CaseList:
+    """A fila da carteira, relida a cada clique: um caso encerrado agora, aqui ou no CLI, já aparece assim."""
+    async with BankClient.connect(Settings.from_env()) as bank:
+        return await bank.list_cases()
 
 
 def perform(view: View, action: Callable[[Attendance], Awaitable[Round | None]]) -> Round | None:
@@ -198,13 +205,53 @@ def main() -> None:
     st.set_page_config(page_title="Assistente do gerente", page_icon=":material/support_agent:", layout="wide")
     st.html(f"<style>{STYLE.read_text(encoding='utf-8')}</style>")
     _telemetry()
-    view: View | None = st.session_state.get("view")
+    views: dict[CaseID, View] = st.session_state.setdefault("views", {})
+    case_id = _case_picker(st.session_state.get("case_id") or os.environ.get("UI_CASE") or DEFAULT_CASE)
+    st.session_state["case_id"] = case_id
+    view = views.get(case_id)
     if view is None:
-        view = View(case_id=os.environ.get("UI_CASE") or DEFAULT_CASE)
-        st.session_state["view"] = view
+        view = views[case_id] = View(case_id=case_id)
         with st.spinner("Abrindo o atendimento…"):
             perform(view, open_case)
     render(view)
+
+
+def _case_picker(current: CaseID) -> CaseID:
+    """A fila na barra lateral. Devolve o caso escolhido; sem a fila, fica o atual."""
+    with st.sidebar, st.container(key="case_queue"):
+        try:
+            queue = asyncio.run(fetch_queue())
+        except SHOWN_ERRORS as err:
+            st.warning(
+                f"A fila de casos não carregou: {err}. O caso aberto continua; a fila tenta de novo no próximo clique.",
+                icon=":material/sync_problem:",
+            )
+            return current
+        if not queue.cases:
+            st.caption("Nenhum caso encaminhado à sua carteira. Quando o app encaminhar uma cliente, ela aparece aqui.")
+            return current
+        cases = {c.id: c.for_manager for c in queue.cases}
+        ids = list(cases)
+        choice = st.radio(
+            "Seus atendimentos",
+            ids,
+            # Um caso fora da fila (o UI_CASE de outra carteira) fica sem seleção.
+            index=ids.index(current) if current in cases else None,
+            # Sem a chave, o índice novo faria outro widget, e o clique seguinte se perderia.
+            key="case_picker",
+            format_func=lambda cid: _queue_label(cid, cases[cid]),
+            width="stretch",
+        )
+    return choice or current
+
+
+def _queue_label(case_id: CaseID, case: CaseSummaryForManager) -> str:
+    """Duas linhas num rótulo só, e não legenda: a linha inteira fica clicável."""
+    closed = " :gray-badge[Encerrado]" if case.status == "closed" else ""
+    return (
+        f"{_md(case.customer_name)} · {_md(format_brl(case.amount_cents))}  \n"
+        f":gray[{case_id} · {case.opened_at:%d/%m %H:%M}]{closed}"
+    )
 
 
 def render(view: View) -> None:

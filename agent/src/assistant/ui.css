@@ -85,3 +85,57 @@ h3 {
 .st-key-only_for_you [data-testid="stCaptionContainer"] p {
   color: var(--private-ink);
 }
+
+/* A fila na barra lateral: uma lista de casos, e não um formulário. A linha
+   escolhida vira o cartão branco do caso aberto, como o cabeçalho dele. */
+/* O cabeçalho da barra (o botão de recolher) ocupa 60px: sobe a fila até a
+   altura do título do atendimento. */
+[data-testid="stSidebarUserContent"] {
+  padding-top: 0;
+  margin-top: -2.25rem;
+}
+.st-key-case_queue [data-testid="stWidgetLabel"] p {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 0.5rem;
+}
+.st-key-case_queue [data-testid="stRadioGroup"] > div {
+  width: 100%;
+}
+.st-key-case_queue [data-testid="stRadioGroup"] {
+  gap: 0.25rem;
+}
+.st-key-case_queue [data-testid="stRadioOption"] {
+  width: 100%;
+  margin: 0;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+/* O ponto do rádio sobra: a linha marcada já diz qual caso está aberto. */
+.st-key-case_queue [data-testid="stRadioOption"] > div > div:first-child {
+  display: none;
+}
+.st-key-case_queue [data-testid="stRadioOption"]:hover {
+  background: rgba(255, 255, 255, 0.55);
+}
+.st-key-case_queue [data-testid="stRadioOption"]:has(input:checked) {
+  background: var(--surface);
+  border-color: var(--line);
+}
+/* Foco pelo teclado na borda: um anel por fora, numa lista tão justa,
+   pareceria uma segunda seleção. */
+.st-key-case_queue [data-testid="stRadioOption"]:has(input:focus-visible) {
+  border-color: var(--accent);
+}
+.st-key-case_queue [data-testid="stRadioOption"] p {
+  font-size: 0.92rem;
+  line-height: 1.45;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.st-key-case_queue [data-testid="stRadioOption"]:has(input:checked) p {
+  font-weight: 600;
+}
