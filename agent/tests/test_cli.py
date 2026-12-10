@@ -7,7 +7,7 @@ from langgraph.types import Command
 from mcp import Client
 
 from assistant.bank import BankClient, NotFoundError, UnavailableError
-from assistant.cli import STALLED_NOTICE, Session, format_facts, main, read_line
+from assistant.cli import CLOSE_AFTER_CANCEL_HINT, CLOSED_NOTICE, STALLED_NOTICE, Session, format_facts, main, read_line
 from assistant.contract import CaseID, Handoff
 from assistant.graph import CaseGraph, round_input, thread_config
 from assistant.nodes import REJECTED_NOTICE, Deps
@@ -133,8 +133,33 @@ async def test_cancel_runs_once_after_the_manager_says_yes(graph: CaseGraph, dep
     terminal = await talk(graph, deps, "Ela quer cancelar", "sim")
 
     assert "Proposta: cancelar o PIX" in terminal.output
-    assert terminal.lines[-1] == "Aviso: Transação cancelada."
+    assert terminal.lines[-2:] == ["Aviso: Transação cancelada.", CLOSE_AFTER_CANCEL_HINT]
     assert len(data.effects("cancel_held_payment")) == 1
+
+
+@pytest.mark.anyio
+async def test_after_a_cancel_enter_closes_with_the_cancelled_outcome(
+    graph: CaseGraph, deps: Deps, data: FakeData
+) -> None:
+    terminal = await talk(graph, deps, "Ela quer cancelar", "sim", "/encerrar", "", "Valor volta à cliente.", "sim")
+
+    assert any("(Enter para 2)" in p for p in terminal.prompts)
+    assert data.effects("record_case")[0]["outcome"] == "payment_cancelled"
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("approve", ["sim", "não"], ids=["refused_by_the_bank", "refused_by_the_manager"])
+async def test_without_a_cancel_nothing_is_suggested(
+    graph: CaseGraph, deps: Deps, data: FakeData, approve: str
+) -> None:
+    if approve == "sim":
+        data.payments["pay_01"]["for_manager"] = {"status": "released"}
+
+    terminal = await talk(graph, deps, "Ela quer cancelar", approve, "/encerrar", "", "/sair")
+
+    assert CLOSE_AFTER_CANCEL_HINT not in terminal.lines
+    assert "Desfecho inválido. Nada foi registrado." in terminal.output
+    assert data.effects("record_case") == []
 
 
 @pytest.mark.anyio
@@ -148,14 +173,18 @@ async def test_anything_but_yes_discards_the_cancel(graph: CaseGraph, deps: Deps
 
 
 @pytest.mark.anyio
-async def test_close_records_the_case_and_ends_the_session(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
-    terminal = await talk(graph, deps, "/encerrar", "1", "Cliente vai aguardar a análise.", "sim", "não deve ser lido")
+async def test_close_records_the_case_and_leaves_only_navigation(
+    graph: CaseGraph, deps: Deps, data: FakeData, classifier: FakeClassifier
+) -> None:
+    terminal = await talk(graph, deps, "/encerrar", "1", "Cliente vai aguardar a análise.", "sim", "Ela quer cancelar")
 
     assert "desfecho pagamento mantido" in terminal.output
     assert "Atendimento encerrado." in terminal.output
     assert data.effects("record_case")[0]["outcome"] == "payment_kept"
     assert data.cases[CASE]["for_manager"]["status"] == "closed"
-    assert "\n> " not in terminal.prompts[4:]
+    # A fala depois do encerramento não vira rodada.
+    assert terminal.lines[-1] == CLOSED_NOTICE
+    assert "Ela quer cancelar" not in classifier.seen
 
 
 @pytest.mark.anyio
@@ -176,7 +205,83 @@ async def test_a_closed_case_opens_read_only(graph: CaseGraph, deps: Deps, data:
     terminal = await talk(graph, deps, "Ela quer cancelar", "sim")
 
     assert "já está encerrado" in terminal.output
-    assert terminal.prompts == []
+    assert terminal.lines[-2:] == [CLOSED_NOTICE, CLOSED_NOTICE]
+    assert data.effects("cancel_held_payment") == []
+
+
+@pytest.mark.anyio
+async def test_cases_lists_the_queue_and_marks_the_open_one(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
+    data.add_second_case()
+
+    terminal = await talk(graph, deps, "/casos", "/sair")
+
+    queue = terminal.lines[-1].splitlines()
+    assert queue[1].startswith("  case_01  Helena Duarte, R$ 3.500,00")
+    assert queue[1].endswith("aberto  ← atual")
+    assert queue[2].startswith("  case_03  Marina Costa, R$ 4.200,00")
+
+
+@pytest.mark.anyio
+async def test_switching_case_opens_the_other_and_keeps_the_first(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
+    data.add_second_case()
+
+    terminal = await talk(graph, deps, "Ela quer cancelar", "não", "/caso case_03", "Ela quer cancelar", "sim", "/sair")
+
+    assert "Marina Costa" in terminal.output
+    # A proposta recusada fica no case_01, e o cancelamento aprovado vai ao caso aberto.
+    assert [e["payment_id"] for e in data.effects("cancel_held_payment")] == ["pay_05"]
+    assert data.payments["pay_01"]["for_manager"]["status"] == "held"
+    first = await graph.aget_state(thread_config(CASE))
+    assert first.values["handoff"].id == CASE
+
+
+@pytest.mark.anyio
+async def test_a_closed_case_still_lets_the_manager_switch(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
+    data.add_second_case()
+
+    terminal = await talk(
+        graph, deps, "/encerrar", "1", "Cliente vai aguardar.", "sim", "/caso case_03", "/fatos", "/sair"
+    )
+
+    assert data.cases[CASE]["for_manager"]["status"] == "closed"
+    assert "Marina Costa" in terminal.lines[-1]
+    assert CLOSED_NOTICE not in terminal.lines[-1]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("command", "message"),
+    [
+        ("/caso case_99", "Não achamos o caso case_99 na sua carteira. Você continua no caso case_01."),
+        ("/caso 03", "Informe o caso assim: /caso case_03. A fila está em /casos."),
+        ("/caso", "Informe o caso assim: /caso case_03. A fila está em /casos."),
+        ("/caso case_01", "O caso case_01 já está aberto."),
+    ],
+)
+async def test_a_case_that_does_not_open_keeps_the_current_one(
+    graph: CaseGraph, deps: Deps, command: str, message: str
+) -> None:
+    terminal = await talk(graph, deps, command, "/fatos", "/sair")
+
+    assert message in terminal.lines
+    assert "Helena Duarte" in terminal.lines[-1]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("line", ["Ela quer cancelar", "/fatos"])
+async def test_a_case_closed_on_the_screen_locks_the_cli(
+    graph: CaseGraph, deps: Deps, data: FakeData, classifier: FakeClassifier, line: str
+) -> None:
+    def close_on_the_screen() -> str:
+        data.cases[CASE]["for_manager"]["status"] = "closed"
+        return line
+
+    terminal = await talk(graph, deps, close_on_the_screen, "Ela quer cancelar", "/sair")
+
+    assert "Este atendimento já está encerrado." in terminal.output
+    assert terminal.lines[-1] == CLOSED_NOTICE
+    assert classifier.seen == []
+    assert data.effects("cancel_held_payment") == []
 
 
 @pytest.mark.anyio

@@ -274,6 +274,11 @@ func TestNoRestrictedDataLeaves(t *testing.T) {
 		args      map[string]any
 	}{
 		{store.SeedManagerID, "get_handoff", map[string]any{"case_id": store.SeedCaseID}},
+		{store.SeedManagerID, "get_handoff", map[string]any{"case_id": store.SeedSpareCaseID}},
+		{store.SeedManagerID, "get_payment", map[string]any{"payment_id": store.SeedSparePaymentID}},
+		{store.SeedManagerID, "get_payment", map[string]any{"payment_id": store.SeedRoutinePaymentID}},
+		{store.SeedManagerID, "list_cases", map[string]any{}},
+		{store.SeedOtherManagerID, "list_cases", map[string]any{}},
 		{store.SeedManagerID, "get_customer", map[string]any{"customer_id": store.SeedCustomerID}},
 		{store.SeedManagerID, "get_payment", map[string]any{"payment_id": store.SeedPaymentID}},
 		{store.SeedManagerID, "list_recent_payments", map[string]any{"customer_id": store.SeedCustomerID, "limit": 10}},
@@ -313,7 +318,7 @@ func TestReadToolsAreAnnotatedReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := map[string]bool{"get_handoff": true, "get_customer": true, "get_payment": true, "list_recent_payments": true, "search_guidance": true}
+	want := map[string]bool{"get_handoff": true, "list_cases": true, "get_customer": true, "get_payment": true, "list_recent_payments": true, "search_guidance": true}
 	for _, tool := range res.Tools {
 		if !want[tool.Name] {
 			continue

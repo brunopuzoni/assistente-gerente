@@ -68,7 +68,7 @@ dev-keys: ## Gera o par de chaves Ed25519 em .dev/ (não sobrescreve)
 dev-token: ## Emite o token de um gerente (SUB=G001), só para desenvolvimento
 	@cd mcp-server && go run ./cmd/devtoken token -key $(DEV_DIR)/jwt.key -sub $(SUB)
 
-db-reset: ## Apaga e recria o banco de desenvolvimento com o caso da demo (MCP_DB) e zera os atendimentos do agente
+db-reset: ## Apaga e recria o banco de desenvolvimento com os casos da demo (MCP_DB) e zera os atendimentos do agente
 	@mkdir -p $(DEV_DIR)
 	@# Um checkpoint velho retomaria um caso que o banco novo não tem mais assim.
 	rm -f $(AGENT_STATE_DB)
@@ -132,7 +132,7 @@ docker-agent-build: ## Reconstrói a imagem do agente, depois de mudar o código
 docker-token: ## Emite o token de um gerente (SUB=G001) com as chaves do Compose
 	@$(DOCKER_TOKEN)
 
-docker-db-reset: ## Recria o banco do Compose com o caso da demo e zera os atendimentos do agente
+docker-db-reset: ## Recria o banco do Compose com os casos da demo e zera os atendimentos do agente
 	docker compose run --rm --no-deps -T --entrypoint rm agent -f $(AGENT_STATE_FILES)
 	docker compose run --rm -T devtools devdb reset
 	@# O servidor continuaria lendo o arquivo apagado, que segue aberto.

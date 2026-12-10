@@ -43,7 +43,7 @@ Requer Go 1.27, [uv](https://docs.astral.sh/uv/) para o agente e, para o `make m
 ```bash
 cp .env.example .env              # uma vez: a chave da Anthropic e o coletor OTLP, se for usar
 make dev-keys                     # par de chaves Ed25519 em .dev/ (uma vez)
-make db-reset                     # banco SQLite em .dev/ com o caso da demo e a base de conhecimento
+make db-reset                     # banco SQLite em .dev/ com os casos da demo e a base de conhecimento
 make mcp-run                      # servidor MCP em http://localhost:8080/mcp
 export MCP_TOKEN=$(make dev-token SUB=G001)
 make agent-run                    # abre o caso case_01 no agente
@@ -52,7 +52,9 @@ make db-release                   # simula o antifraude liberando o PIX retido
 
 O `make` carrega o `.env` em todos os alvos, e uma variável exportada no shell vence a do arquivo. Sem `ANTHROPIC_API_KEY`, o agente segue só com os fatos.
 
-O agente é uma conversa no terminal: cada frase digitada é o que a cliente perguntou ou pediu, e `/ajuda` lista os comandos. Uma ação com efeito só roda depois de o gerente digitar `sim`. Cada atendimento fica salvo em `.dev/atendimentos.sqlite` (ou em `AGENT_STATE_DB`): sair e abrir o mesmo caso continua de onde parou. O agente se recusa a subir com o tracing do LangSmith ligado (`LANGSMITH_TRACING` ou `LANGCHAIN_TRACING_V2`), que enviaria os dados do atendimento para fora.
+O agente é uma conversa no terminal: cada frase digitada é o que a cliente perguntou ou pediu, e `/ajuda` lista os comandos. Uma ação com efeito só roda depois de o gerente digitar `sim`. Cada atendimento fica salvo em `.dev/atendimentos.sqlite` (ou em `AGENT_STATE_DB`): sair e abrir o mesmo caso continua de onde parou.
+
+O seed traz três casos na carteira do G001: `case_01` e `case_04`, com alertas na conta de destino, e `case_03`, uma análise de rotina para mostrar o antifraude liberando o PIX no meio do atendimento (`make db-release PAY=pay_05`). O `/casos` lista a fila, e o `/caso case_03` troca de atendimento sem sair do CLI nem recriar o banco; o caso anterior fica salvo. Encerrar um caso não fecha o CLI: dá para abrir o próximo na hora. Depois de um cancelamento, o `/encerrar` já sugere o desfecho "pagamento cancelado" (Enter aceita), e um caso encerrado na tela aparece encerrado no CLI, e vice-versa. O agente se recusa a subir com o tracing do LangSmith ligado (`LANGSMITH_TRACING` ou `LANGCHAIN_TRACING_V2`), que enviaria os dados do atendimento para fora.
 
 ### Tela do gerente
 
@@ -64,7 +66,7 @@ export MCP_TOKEN=$(make dev-token SUB=G001)
 make ui                           # http://127.0.0.1:8501, com o caso case_01 (ou CASE=)
 ```
 
-A tela segue as mesmas regras do CLI e usa o mesmo checkpoint: um caso aberto no CLI continua na tela, e vice-versa. A aprovação é por botões, e enquanto há uma proposta ou uma ação caída a fala fica bloqueada. Ela só escuta em `127.0.0.1`, e o token fica no processo, nunca no navegador. O Streamlit fica num grupo de dependências à parte (`ui`): a imagem Docker do agente não o instala. A primeira página demora alguns segundos, o tempo de importar o agente.
+A tela segue as mesmas regras do CLI e usa o mesmo checkpoint: um caso aberto no CLI continua na tela, e vice-versa. A barra lateral mostra a fila da carteira, e escolher outro caso troca de atendimento sem fechar o anterior. A aprovação é por botões, e enquanto há uma proposta ou uma ação caída a fala fica bloqueada. Ela só escuta em `127.0.0.1`, e o token fica no processo, nunca no navegador. O Streamlit fica num grupo de dependências à parte (`ui`): a imagem Docker do agente não o instala. A primeira página demora alguns segundos, o tempo de importar o agente.
 
 No WSL2, o navegador do Windows abre a primeira página pelo `127.0.0.1`, mas perde o websocket ao recarregar ou abrir outra aba, e a tela fica em branco. É o repasse do `localhost` do WSL: um app Streamlit de uma linha tem o mesmo problema. Use o IP do WSL, que só a própria máquina alcança:
 
@@ -95,7 +97,7 @@ export MCP_TOKEN=$(docker compose run --rm -T devtools devtoken token -key /keys
 docker compose run --rm agent case_01
 ```
 
-`make docker-db-reset` recria o banco com o caso da demo e zera os atendimentos, e `make docker-clean` apaga os volumes. O `make up` ocupa as portas 8080, 3000, 4317 e 4318: pare antes o `make mcp-run`, se estiver rodando.
+`make docker-db-reset` recria o banco com os casos da demo e zera os atendimentos, e `make docker-clean` apaga os volumes. O `make up` ocupa as portas 8080, 3000, 4317 e 4318: pare antes o `make mcp-run`, se estiver rodando.
 
 ### Telemetria
 

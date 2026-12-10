@@ -2,9 +2,11 @@ package store
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/clock"
+	"github.com/brunopuzoni/assistente-gerente/mcp-server/internal/domain"
 )
 
 func seededStore(t *testing.T) *Store {
@@ -40,5 +42,47 @@ func TestReadsOutsidePortfolioAreNotFound(t *testing.T) {
 				t.Errorf("outro gerente: erro = %v, quero ErrNotFound", err)
 			}
 		})
+	}
+}
+
+// A fila tem só os casos da carteira, em ordem de chegada, e um caso
+// encerrado fica no mesmo lugar.
+func TestCasesListsThePortfolioInArrivalOrder(t *testing.T) {
+	s := seededStore(t)
+	ctx := t.Context()
+	if _, err := s.db.ExecContext(ctx, `UPDATE cases SET status = 'closed' WHERE id = ?`, SeedCaseID); err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		manager string
+		want    []domain.CaseID
+	}{
+		{SeedManagerID, []domain.CaseID{SeedCaseID, SeedRoutineCaseID, SeedSpareCaseID}},
+		{SeedOtherManagerID, []domain.CaseID{SeedOtherCaseID}},
+		{"G999", []domain.CaseID{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.manager, func(t *testing.T) {
+			cs, err := s.Cases(ctx, tt.manager)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := make([]domain.CaseID, len(cs))
+			for i, c := range cs {
+				got[i] = c.ID
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("casos = %v, quero %v", got, tt.want)
+			}
+		})
+	}
+
+	cs, err := s.Cases(ctx, SeedManagerID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first := cs[0]; first.Status != domain.CaseClosed || first.CustomerName != "Helena Duarte" || first.AmountCents != 350_000 {
+		t.Errorf("primeiro caso = %+v, quero o case_01 encerrado, da Helena, de R$ 3.500", first)
 	}
 }

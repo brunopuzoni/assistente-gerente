@@ -43,14 +43,17 @@ INTENT_ROUTES: dict[Intent, str] = {
 def route_round(state: CaseState) -> str:
     """Uma rodada sem fala é a abertura, ou o /fatos: o gerente lê os fatos carregados.
 
-    O resumo da conversa com o app sai uma vez, num caso aberto. Se o LLM
-    falhou na abertura, a próxima rodada vazia tenta de novo.
+    Num caso encerrado, toda rodada só lê os fatos: nenhuma fala nem proposta
+    nova. O resumo da conversa com o app sai uma vez, num caso aberto. Se o
+    LLM falhou na abertura, a próxima rodada vazia tenta de novo.
     """
+    if state["handoff"].for_manager.status == "closed":
+        return END
     if state.get("close") is not None:
         return "propose_record"
     if state.get("utterance"):
         return "classify"
-    if state.get("summary") is None and state["handoff"].for_manager.status == "open":
+    if state.get("summary") is None:
         return "summarize_handoff"
     return END
 

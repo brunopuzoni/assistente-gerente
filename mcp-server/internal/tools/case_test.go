@@ -2,6 +2,8 @@ package tools
 
 import (
 	"encoding/json"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -70,5 +72,50 @@ func TestDatesAreInBrasiliaTime(t *testing.T) {
 	}
 	if want := "2026-12-10T13:30:00-03:00"; out.ForManager.OpenedAt != want {
 		t.Errorf("opened_at = %q, quero %q", out.ForManager.OpenedAt, want)
+	}
+}
+
+// A fila traz só a carteira de quem chama, e o JSON não tem for_customer.
+func TestListCases(t *testing.T) {
+	e := newEnv(t)
+
+	tests := []struct {
+		manager string
+		want    []domain.CaseID
+	}{
+		{store.SeedManagerID, []domain.CaseID{store.SeedCaseID, store.SeedRoutineCaseID, store.SeedSpareCaseID}},
+		{store.SeedOtherManagerID, []domain.CaseID{store.SeedOtherCaseID}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.manager, func(t *testing.T) {
+			res := e.call(t, tt.manager, "list_cases", map[string]any{})
+			out := decode[caseListOutput](t, res)
+			got := make([]domain.CaseID, len(out.Cases))
+			for i, c := range out.Cases {
+				got[i] = c.ID
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("casos = %v, quero %v", got, tt.want)
+			}
+			raw, err := json.Marshal(res.StructuredContent)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(raw), "for_customer") {
+				t.Errorf("fila com for_customer: %s", raw)
+			}
+		})
+	}
+
+	out := decode[caseListOutput](t, e.call(t, store.SeedManagerID, "list_cases", map[string]any{}))
+	want := caseSummaryForManager{
+		Status:       domain.CaseOpen,
+		OpenedAt:     seedNow.Add(-25 * time.Hour),
+		CustomerName: "Helena Duarte",
+		AmountCents:  350_000,
+	}
+	got := out.Cases[0].ForManager
+	if got.Status != want.Status || got.CustomerName != want.CustomerName || got.AmountCents != want.AmountCents || !got.OpenedAt.Equal(want.OpenedAt) {
+		t.Errorf("for_manager = %+v, quero %+v", got, want)
 	}
 }
