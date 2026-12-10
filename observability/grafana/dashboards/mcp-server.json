@@ -50,7 +50,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum(increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range])))",
+          "expr": "round(sum by () ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range)))",
           "range": false,
           "instant": true
         }
@@ -69,7 +69,7 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "value",
+        "colorMode": "none",
         "graphMode": "none",
         "textMode": "auto"
       }
@@ -95,7 +95,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range])) / sum(increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]))",
+          "expr": "(sum by () ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"} offset $__range)) or vector(0)) / sum by () ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range))",
           "range": false,
           "instant": true
         }
@@ -159,7 +159,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le) ((increase(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range]) and mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range])) unless mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range]) unless mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"} offset $__range)))",
           "range": false,
           "instant": true
         }
@@ -178,7 +178,7 @@
           "fields": "",
           "values": false
         },
-        "colorMode": "value",
+        "colorMode": "none",
         "graphMode": "none",
         "textMode": "auto"
       }
@@ -204,7 +204,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum(increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range])))",
+          "expr": "round(sum by () ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"} offset $__range)))",
           "range": false,
           "instant": true
         }
@@ -246,7 +246,7 @@
     {
       "id": 7,
       "type": "timeseries",
-      "title": "Chamadas por segundo, por tool",
+      "title": "Chamadas por tool",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -264,7 +264,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (gen_ai_tool_name) (rate(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__rate_interval]))",
+          "expr": "round(sum by (gen_ai_tool_name) ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval)) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"})))",
           "range": true,
           "instant": false,
           "legendFormat": "{{gen_ai_tool_name}}"
@@ -272,7 +272,20 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "reqps"
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0,
+            "showPoints": "never",
+            "barAlignment": 1
+          }
         },
         "overrides": []
       },
@@ -281,20 +294,22 @@
           "displayMode": "table",
           "placement": "right",
           "calcs": [
-            "mean",
-            "max"
+            "sum"
           ]
         },
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "description": "Quantas chamadas cada tool recebeu em cada intervalo do gráfico.",
+      "interval": "1m",
+      "maxDataPoints": 120
     },
     {
       "id": 8,
       "type": "timeseries",
-      "title": "Taxa de erro por tool",
+      "title": "Erros e recusas por tool",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -312,15 +327,28 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum by (gen_ai_tool_name) (rate(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__rate_interval])) or 0 * sum by (gen_ai_tool_name) (rate(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__rate_interval]))) / sum by (gen_ai_tool_name) (rate(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__rate_interval]))",
+          "expr": "round(sum by (gen_ai_tool_name, assistente_tool_outcome) ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome!=\"ok\"}[$__interval] offset -$__interval) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome!=\"ok\"}) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome!=\"ok\"}[$__interval] offset -$__interval) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome!=\"ok\"}[$__interval] offset -$__interval)) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome!=\"ok\"}) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome!=\"ok\"}[$__interval] offset -$__interval) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome!=\"ok\"})))",
           "range": true,
           "instant": false,
-          "legendFormat": "{{gen_ai_tool_name}}"
+          "legendFormat": "{{gen_ai_tool_name}}: {{assistente_tool_outcome}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "percentunit"
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0,
+            "showPoints": "never",
+            "barAlignment": 1
+          }
         },
         "overrides": []
       },
@@ -329,15 +357,17 @@
           "displayMode": "table",
           "placement": "right",
           "calcs": [
-            "mean",
-            "max"
+            "sum"
           ]
         },
         "tooltip": {
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "description": "Chamadas que não terminaram em ok, por tool e desfecho. As recusas do banco (refused) não são erro; os outros desfechos contam na taxa de erro.",
+      "interval": "1m",
+      "maxDataPoints": 120
     },
     {
       "id": 9,
@@ -360,7 +390,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, gen_ai_tool_name) (rate(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, gen_ai_tool_name) ((increase(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval) and mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}) or ((increase(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval) + min_over_time(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval)) unless mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}) or (max_over_time(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval) unless mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"})))",
           "range": true,
           "instant": false,
           "legendFormat": "{{gen_ai_tool_name}}"
@@ -368,7 +398,14 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 7,
+            "showPoints": "always",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          }
         },
         "overrides": []
       },
@@ -385,7 +422,9 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "interval": "1m",
+      "maxDataPoints": 120
     },
     {
       "id": 10,
@@ -408,7 +447,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.5, sum by (le, gen_ai_tool_name) (rate(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le, gen_ai_tool_name) ((increase(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval) and mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}) or ((increase(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval) + min_over_time(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval)) unless mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}) or (max_over_time(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__interval] offset -$__interval) unless mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"})))",
           "range": true,
           "instant": false,
           "legendFormat": "{{gen_ai_tool_name}}"
@@ -416,7 +455,14 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 7,
+            "showPoints": "always",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          }
         },
         "overrides": []
       },
@@ -433,7 +479,9 @@
           "mode": "multi",
           "sort": "desc"
         }
-      }
+      },
+      "interval": "1m",
+      "maxDataPoints": 120
     },
     {
       "id": 11,
@@ -469,7 +517,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (gen_ai_tool_name) (increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range])))",
+          "expr": "round(sum by (gen_ai_tool_name) ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range)))",
           "range": false,
           "instant": true,
           "format": "table"
@@ -480,7 +528,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum by (gen_ai_tool_name) (increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range])) or 0 * sum by (gen_ai_tool_name) (increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]))) / sum by (gen_ai_tool_name) (increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]))",
+          "expr": "(sum by (gen_ai_tool_name) ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",error_type!=\"\"} offset $__range)) or 0 * sum by (gen_ai_tool_name) ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range))) / sum by (gen_ai_tool_name) ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range))",
           "range": false,
           "instant": true,
           "format": "table"
@@ -491,7 +539,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, gen_ai_tool_name) (rate(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le, gen_ai_tool_name) ((increase(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range]) and mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range])) unless mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"}[$__range]) unless mcp_server_operation_duration_seconds_bucket{mcp_method_name=\"tools/call\"} offset $__range)))",
           "range": false,
           "instant": true,
           "format": "table"
@@ -580,7 +628,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (gen_ai_tool_name, assistente_tool_outcome) (increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]))) > 0",
+          "expr": "round(sum by (gen_ai_tool_name, assistente_tool_outcome) ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\"} offset $__range))) > 0",
           "range": false,
           "instant": true,
           "format": "table"
@@ -610,7 +658,7 @@
     },
     {
       "id": 14,
-      "type": "bargauge",
+      "type": "table",
       "title": "Recusas do banco por motivo",
       "datasource": {
         "type": "prometheus",
@@ -629,30 +677,95 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (gen_ai_tool_name, assistente_tool_refusal) (increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range])))",
+          "expr": "round(sum by (assistente_tool_refusal, gen_ai_tool_name) ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range]) and mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"} offset $__range) or ((increase(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range]) + min_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range])) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"} offset $__range) or (max_over_time(mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"}[$__range]) unless mcp_server_operation_duration_seconds_count{mcp_method_name=\"tools/call\",assistente_tool_outcome=\"refused\"} offset $__range))) > 0",
           "range": false,
           "instant": true,
-          "legendFormat": "{{gen_ai_tool_name}}: {{assistente_tool_refusal}}"
+          "format": "table"
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
           "noValue": "nenhuma recusa no período"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Motivo"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 260
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "not_held": {
+                        "text": "PIX já não estava retido"
+                      },
+                      "over_limit": {
+                        "text": "Acima da alçada do gerente"
+                      },
+                      "case_closed": {
+                        "text": "Caso já encerrado"
+                      },
+                      "not_in_case": {
+                        "text": "PIX não é o do caso"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Recusas"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          }
+        ]
       },
       "options": {
-        "orientation": "horizontal",
-        "displayMode": "basic",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Recusas",
+            "desc": true
+          }
+        ]
+      },
+      "description": "Ações que a tool executou certo e o banco recusou. Não são erro. Os motivos são os do contrato: not_held, over_limit, case_closed e not_in_case.",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "assistente_tool_refusal": 0,
+              "gen_ai_tool_name": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "assistente_tool_refusal": "Motivo",
+              "gen_ai_tool_name": "Tool",
+              "Value": "Recusas"
+            }
+          }
         }
-      }
+      ]
     },
     {
       "id": 15,
