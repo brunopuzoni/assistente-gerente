@@ -79,8 +79,10 @@ class Attendance:
     deps: Deps
     case_id: CaseID
     last_reply: LastReply | None = field(default=None)
+    _access_checked: bool = field(default=False, init=False, repr=False)
 
     async def pending(self) -> Pending:
+        await self._ensure_access()
         snapshot = await self.graph.aget_state(self._config)
         proposal = cast(Proposal, snapshot.interrupts[0].value) if snapshot.interrupts else None
         return Pending(proposal=proposal, stalled=_action_dropped(snapshot.next, snapshot.interrupts))
@@ -131,6 +133,7 @@ class Attendance:
 
     async def state(self) -> CaseState:
         """O estado da última rodada, lido do checkpoint, sem rodada nova."""
+        await self._ensure_access()
         snapshot = await self.graph.aget_state(self._config)
         return cast(CaseState, snapshot.values)
 
@@ -150,6 +153,15 @@ class Attendance:
         )
         last.rated = True
         return "sent" if sent else "telemetry_off"
+
+    async def _ensure_access(self) -> None:
+        # O checkpoint é por caso, não por gerente: o que está gravado pode ser
+        # o atendimento de outro gerente. Antes de mostrar qualquer coisa dele,
+        # o servidor confere a carteira com o token de quem pede. Uma leitura
+        # por instância; um caso de outra carteira sai como NotFoundError.
+        if not self._access_checked:
+            await self.deps.bank.get_handoff(self.case_id)
+            self._access_checked = True
 
     async def _ensure_idle(self) -> None:
         # Uma rodada nova começa o grafo do início: descartaria a proposta sem
