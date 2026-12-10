@@ -31,7 +31,7 @@ O agente usa tudo o que o gerente pode ver para montar o contexto, mas redige a 
 ## Arquitetura
 
 - **Servidor MCP em Go** (`mcp-server/`, pronto): os "sistemas do banco" em SQLite, com dados fictícios. Expõe as tools de leitura, com a audiência na estrutura da resposta, a busca na base de conhecimento do gerente (`search_guidance`), com a audiência filtrada por trecho, e as tools com efeito (`cancel_held_payment`, `record_case`), com pré-condições, idempotência e auditoria. O [contrato das tools](docs/contrato-das-tools.md) descreve cada uma.
-- **Agente em Python** (`agent/`, em construção): um fluxo determinístico em etapas no LangGraph, com um CLI interativo para o gerente. O código escolhe o roteiro, monta os fatos, aplica os bloqueios, pede a aprovação e verifica a saída. O LLM (Claude Haiku 5.5, [ADR 0006](docs/adr/0006-llm-por-etapa-atras-de-interfaces.md)) interpreta a fala do gerente e redige a fala sugerida.
+- **Agente em Python** (`agent/`, em construção): um fluxo determinístico em etapas no LangGraph, com duas interfaces para o gerente: um CLI interativo e uma tela em Streamlit. O código escolhe o roteiro, monta os fatos, aplica os bloqueios, pede a aprovação e verifica a saída. O LLM (Claude Haiku 5.5, [ADR 0006](docs/adr/0006-llm-por-etapa-atras-de-interfaces.md)) interpreta a fala do gerente e redige a fala sugerida.
 - **Gerente no controle, servidor como última barreira:** toda ação com efeito exige a aprovação explícita do gerente no agente. O servidor ainda valida as pré-condições por conta própria: caso aberto, titularidade, alçada e a transação ainda retida no instante da escrita.
 
 As decisões estão nos [ADRs](docs/adr/).
@@ -53,6 +53,24 @@ make db-release                   # simula o antifraude liberando o PIX retido
 O `make` carrega o `.env` em todos os alvos, e uma variável exportada no shell vence a do arquivo. Sem `ANTHROPIC_API_KEY`, o agente segue só com os fatos.
 
 O agente é uma conversa no terminal: cada frase digitada é o que a cliente perguntou ou pediu, e `/ajuda` lista os comandos. Uma ação com efeito só roda depois de o gerente digitar `sim`. Cada atendimento fica salvo em `.dev/atendimentos.sqlite` (ou em `AGENT_STATE_DB`): sair e abrir o mesmo caso continua de onde parou. O agente se recusa a subir com o tracing do LangSmith ligado (`LANGSMITH_TRACING` ou `LANGCHAIN_TRACING_V2`), que enviaria os dados do atendimento para fora.
+
+### Tela do gerente
+
+O mesmo atendimento numa página, com o que a cliente já ouviu, a fala sugerida e o que é só para o gerente lado a lado:
+
+```bash
+make mcp-run                      # em outro terminal, como para o CLI
+export MCP_TOKEN=$(make dev-token SUB=G001)
+make ui                           # http://127.0.0.1:8501, com o caso case_01 (ou CASE=)
+```
+
+A tela segue as mesmas regras do CLI e usa o mesmo checkpoint: um caso aberto no CLI continua na tela, e vice-versa. A aprovação é por botões, e enquanto há uma proposta ou uma ação caída a fala fica bloqueada. Ela só escuta em `127.0.0.1`, e o token fica no processo, nunca no navegador. O Streamlit fica num grupo de dependências à parte (`ui`): a imagem Docker do agente não o instala. A primeira página demora alguns segundos, o tempo de importar o agente.
+
+No WSL2, o navegador do Windows abre a primeira página pelo `127.0.0.1`, mas perde o websocket ao recarregar ou abrir outra aba, e a tela fica em branco. É o repasse do `localhost` do WSL: um app Streamlit de uma linha tem o mesmo problema. Use o IP do WSL, que só a própria máquina alcança:
+
+```bash
+make ui UI_ADDRESS=$(hostname -I | awk '{print $1}')   # abra http://<esse IP>:8501
+```
 
 O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 30 minutos e é emitido pelo `devtoken`, um emissor **só para desenvolvimento** que faz o papel do provedor de identidade ([ADR 0003](docs/adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)).
 

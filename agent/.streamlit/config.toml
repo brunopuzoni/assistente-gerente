@@ -1,0 +1,13 @@
+# Tema da tela do gerente (make ui roda de dentro de agent/, onde o Streamlit procura este arquivo).
+# Neutro e sóbrio: o banco é fictício, sem cor de marca. O primário é um azul-tinta,
+# e não o vermelho padrão, que num "Aprovar" leria como perigo.
+
+[theme]
+base = "light"
+primaryColor = "#2A4A73"
+backgroundColor = "#F7F7F4"
+secondaryBackgroundColor = "#ECEDE8"
+textColor = "#1D2228"
+linkColor = "#2A4A73"
+borderColor = "#DADBD4"
+baseRadius = "0.5rem"

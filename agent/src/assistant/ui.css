@@ -1,0 +1,87 @@
+/* A tela do gerente. As cores do tema ficam em .streamlit/config.toml;
+   aqui, só o que o tema não alcança: densidade, hierarquia e as superfícies por audiência. */
+
+:root {
+  --ink: #1d2228;
+  --muted: #5a6068;
+  --line: #dadbd4;
+  --surface: #ffffff;
+  --accent: #2a4a73;
+  --accent-tint: #eef2f7;
+  --private-tint: #fbf4e6;
+  --private-line: #e6d3ac;
+  --private-ink: #5e4a24;
+}
+
+/* A tela é lida durante a conversa: menos ar no topo, mais caso à vista. */
+[data-testid="stMainBlockContainer"] {
+  padding-top: 2rem;
+  padding-bottom: 3rem;
+  max-width: 1440px;
+}
+header[data-testid="stHeader"] {
+  background: transparent;
+}
+
+h1 {
+  font-size: 1.5rem !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.01em;
+  padding: 0 !important;
+}
+h3 {
+  font-size: 1.05rem !important;
+  font-weight: 700 !important;
+  letter-spacing: 0;
+  padding: 0 0 0.25rem !important;
+}
+
+/* Cabeçalho do caso: rótulo pequeno em cima, valor embaixo. */
+.st-key-case_header {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 0.9rem 1.25rem 1.3rem;
+  margin-bottom: 0.75rem;
+}
+.st-key-case_header [data-testid="stMarkdownContainer"] br {
+  display: none;
+}
+.st-key-case_header [data-testid="stMarkdownContainer"] p {
+  font-size: 1.02rem;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 0.25rem;
+}
+.st-key-case_header [data-testid="stMarkdownContainer"] strong {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 0.15rem;
+}
+
+/* A fala sugerida: o centro da tela, em cartão branco. */
+[class*="st-key-turn_"] {
+  background: var(--surface);
+}
+[class*="st-key-reply_"] [data-testid="stMarkdownContainer"] p {
+  font-size: 1.1rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+/* A proposta pede decisão: tinta do primário, para não se perder entre as falas. */
+.st-key-proposal {
+  background: var(--accent-tint);
+  border-color: var(--accent) !important;
+}
+
+/* Só para você: superfície âmbar, a audiência do gerente nunca parece fala. */
+.st-key-only_for_you {
+  background: var(--private-tint);
+  border-color: var(--private-line) !important;
+}
+.st-key-only_for_you [data-testid="stCaptionContainer"],
+.st-key-only_for_you [data-testid="stCaptionContainer"] p {
+  color: var(--private-ink);
+}
