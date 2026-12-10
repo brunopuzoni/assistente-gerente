@@ -1,7 +1,8 @@
 """Linha de comando do gerente: abre um atendimento pelo case_id e conduz a conversa.
 
 Cada linha digitada é uma rodada do grafo. Uma ação com efeito pausa o grafo,
-e o CLI só segue depois que o gerente aprova ou descarta.
+e o CLI só segue depois que o gerente aprova ou descarta. O gerente troca de
+atendimento sem sair: cada caso fica salvo no próprio checkpoint.
 """
 
 import argparse
@@ -13,15 +14,16 @@ from dataclasses import dataclass, field
 from functools import partial
 from importlib.metadata import version
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from assistant import telemetry
-from assistant.attendance import Attendance, Round
-from assistant.bank import BankClient, BankError
+from assistant.attendance import Attendance, Round, suggested_resolution
+from assistant.bank import BankClient, BankError, NotFoundError
 from assistant.claude import ClaudeLLM
 from assistant.config import ConfigError, Settings
 from assistant.contract import (
     CaseID,
+    CaseList,
     CaseResolution,
     Customer,
     Guidance,
@@ -49,8 +51,21 @@ HELP = """Digite o que a cliente perguntou ou pediu, numa frase. Comandos:
   /retomar   repete uma ação aprovada que não terminou
   /util      avalia a última fala sugerida como útil
   /nao-util  avalia a última fala sugerida como não útil
+  /casos     lista os casos da sua carteira
+  /caso ID   abre outro caso, como /caso case_03 (o atual fica salvo)
   /ajuda     mostra esta ajuda
   /sair      sai sem encerrar (o atendimento fica salvo)"""
+
+NEXT_CASE_HINT = "Veja a fila com /casos, abra outro com /caso ID ou saia com /sair."
+CLOSED_NOTICE = f"Este atendimento está encerrado. {NEXT_CASE_HINT}"
+
+CLOSE_AFTER_CANCEL_HINT = (
+    "Quando terminar a conversa, encerre com /encerrar: o desfecho pagamento cancelado já vem sugerido."
+)
+
+CASE_STATUS_LABELS = {"open": "aberto", "closed": "encerrado"}
+
+_case_id = TypeAdapter(CaseID)
 
 STALLED_NOTICE = (
     "Há uma ação aprovada sem confirmação do banco. Digite /retomar para tentar de novo: "
@@ -160,6 +175,20 @@ def _passages(sections: Iterable[Sequence[Passage]]) -> list[Passage]:
     return list(seen.values())
 
 
+def format_queue(queue: CaseList, current: CaseID) -> str:
+    if not queue.cases:
+        return "Não há casos na sua carteira."
+    lines = ["Casos da sua carteira, do encaminhado há mais tempo para o mais recente:"]
+    for c in queue.cases:
+        m = c.for_manager
+        marker = "  ← atual" if c.id == current else ""
+        lines.append(
+            f"  {c.id}  {m.customer_name}, {format_brl(m.amount_cents)}, "
+            f"encaminhado em {format_dt(m.opened_at)}, {CASE_STATUS_LABELS[m.status]}{marker}"
+        )
+    return "\n".join(lines)
+
+
 def format_proposal(proposal: Proposal, payment: Payment) -> str:
     match proposal:
         case CancelProposal():
@@ -174,46 +203,65 @@ def format_proposal(proposal: Proposal, payment: Payment) -> str:
 class Session:
     graph: CaseGraph
     deps: Deps
+    # O caso aberto agora; muda com /caso.
     case_id: CaseID
     ask: Ask
     show: Show
     attendance: Attendance = field(init=False)
+    # O caso aberto foi encerrado: só sobram a fila, a troca de caso e a saída.
+    closed: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
-        # O CLI guarda o atendimento a sessão inteira: a última fala sugerida
-        # fica nele entre uma linha e outra.
+        # O CLI guarda o atendimento enquanto o caso estiver aberto: a última
+        # fala sugerida fica nele entre uma linha e outra.
         self.attendance = Attendance(self.graph, self.deps, self.case_id)
 
     async def run(self) -> None:
         """Abre o atendimento, ou retoma de onde parou, e conversa até /sair."""
-        if await self._resume_pending():
+        # A primeira abertura não pega BankError: um caso que não existe encerra o CLI.
+        await self._open()
+        self.show(f"\n{HELP}")
+        while (line := await self.ask("\n> ")) is not None:
+            text = line.strip()
+            if text == "/sair":
+                return
+            if text:
+                await self._handle(text)
+
+    async def _open(self) -> None:
+        """Abre o caso de self.attendance, ou o retoma de onde parou."""
+        self.closed = await self._resume_pending()
+        if self.closed:
             return
         if await self.attendance.stalled():
             # A abertura é uma rodada nova e descartaria a ação caída: os
             # fatos vêm do checkpoint, e o gerente retoma antes de seguir.
             self.show(_facts(await self.attendance.state()))
             self.show(STALLED_NOTICE)
-        else:
-            # A abertura não pega BankError: um caso que não existe encerra o CLI.
-            out = await self.attendance.open()
-            self.show(_facts(out.state))
-            if out.read_only:
-                self.show("\nEste atendimento já está encerrado.")
-                return
-        self.show(f"\n{HELP}")
-        while (line := await self.ask("\n> ")) is not None:
-            text = line.strip()
-            if text == "/sair":
-                return
-            if text and await self._handle(text):
-                return
+            return
+        out = await self.attendance.open()
+        self.show(_facts(out.state))
+        if out.read_only:
+            self.closed = True
+            self.show(f"\nEste atendimento já está encerrado. {NEXT_CASE_HINT}")
 
-    async def _handle(self, text: str) -> bool:
-        """Trata uma linha do gerente. Devolve True quando o caso foi encerrado."""
+    async def _handle(self, text: str) -> None:
+        """Trata uma linha do gerente."""
+        # Trocar de caso não é uma rodada: vale com o caso encerrado ou com
+        # uma ação caída, que fica salva no checkpoint até o gerente voltar.
+        if text == "/casos":
+            await self._list_cases()
+            return
+        if text == "/caso" or text.startswith("/caso "):
+            await self._switch(text.removeprefix("/caso").strip())
+            return
+        if self.closed:
+            self.show(HELP if text == "/ajuda" else CLOSED_NOTICE)
+            return
         stalled = await self.attendance.stalled()
         if stalled and text != "/retomar":
             self.show(STALLED_NOTICE)
-            return False
+            return
         match text:
             case "/ajuda":
                 self.show(HELP)
@@ -222,28 +270,60 @@ class Session:
                     out = await self.attendance.refresh()
                 except BankError as err:
                     self.show(f"erro: {err}")
-                    return False
+                    return
                 if status_change := out.state.get("status_change"):
                     self.show(f"Atenção: {status_change}")
                 self.show(_facts(out.state))
+                if out.read_only:
+                    self.closed = True
+                    self.show(f"\nEste atendimento já está encerrado. {NEXT_CASE_HINT}")
             case "/conversa":
                 self.show(format_conversation(await self.attendance.conversation()))
             case "/retomar":
                 if not stalled:
                     self.show("Não há ação para retomar.")
-                    return False
-                return await self._step(self.attendance.resume)
+                    return
+                self.closed = await self._step(self.attendance.resume)
             case "/util" | "/nao-util":
                 self._rate(useful=text == "/util")
             case "/encerrar":
                 close = await self._ask_close()
                 if close is not None:
-                    return await self._step(partial(self.attendance.close, close))
+                    self.closed = await self._step(partial(self.attendance.close, close))
             case _ if text.startswith("/"):
                 self.show("Comando desconhecido. Digite /ajuda.")
             case _:
-                return await self._step(partial(self.attendance.say, text))
-        return False
+                self.closed = await self._step(partial(self.attendance.say, text))
+
+    async def _list_cases(self) -> None:
+        try:
+            queue = await self.deps.bank.list_cases()
+        except BankError as err:
+            self.show(f"erro: {err}")
+            return
+        self.show(format_queue(queue, self.case_id))
+
+    async def _switch(self, raw: str) -> None:
+        """Abre outro caso. Se ele não abrir, o gerente continua no atual."""
+        try:
+            case_id = _case_id.validate_python(raw)
+        except ValidationError:
+            self.show("Informe o caso assim: /caso case_03. A fila está em /casos.")
+            return
+        if case_id == self.case_id:
+            self.show(f"O caso {case_id} já está aberto.")
+            return
+        current = (self.case_id, self.attendance, self.closed)
+        self.case_id, self.attendance = case_id, Attendance(self.graph, self.deps, case_id)
+        try:
+            await self._open()
+        except BankError as err:
+            # O servidor responde igual a um caso inexistente e a um de outra carteira.
+            problem = (
+                f"Não achamos o caso {case_id} na sua carteira" if isinstance(err, NotFoundError) else f"erro: {err}"
+            )
+            self.case_id, self.attendance, self.closed = current
+            self.show(f"{problem}. Você continua no caso {self.case_id}.")
 
     async def _resume_pending(self) -> bool:
         """Um atendimento interrompido volta para a pergunta em aberto, antes de qualquer fala."""
@@ -263,11 +343,17 @@ class Session:
                 if await self.attendance.stalled():
                     self.show(STALLED_NOTICE)
                 return False
+            if out.read_only:
+                # Encerrado na tela entre uma linha e outra: a rodada só leu os fatos.
+                self.show(f"Este atendimento já está encerrado. {NEXT_CASE_HINT}")
+                return True
             if summary := format_round(out.state, after_approval=after_approval):
                 self.show(summary)
+            if after_approval and not out.ended and suggested_resolution(out.state) is not None:
+                self.show(CLOSE_AFTER_CANCEL_HINT)
             if out.proposal is None:
                 if out.ended:
-                    self.show("Atendimento encerrado.")
+                    self.show(f"Atendimento encerrado. {NEXT_CASE_HINT}")
                     return True
                 return False
             self.show(format_proposal(out.proposal, out.state["payment"]))
@@ -288,8 +374,10 @@ class Session:
 
     async def _ask_close(self) -> CloseRequest | None:
         options = "  ".join(f"{key}) {label}" for key, (_, label) in RESOLUTIONS.items())
-        choice = await self.ask(f"Desfecho? {options}: ")
-        resolution = RESOLUTIONS.get((choice or "").strip())
+        suggested = _resolution_key(suggested_resolution(await self.attendance.state()))
+        hint = f" (Enter para {suggested})" if suggested else ""
+        choice = (await self.ask(f"Desfecho? {options}{hint}: ") or "").strip() or suggested
+        resolution = RESOLUTIONS.get(choice or "")
         if resolution is None:
             self.show("Desfecho inválido. Nada foi registrado.")
             return None
@@ -299,6 +387,10 @@ class Session:
         except ValidationError:
             self.show("As notas precisam ter de 1 a 2000 caracteres. Nada foi registrado.")
             return None
+
+
+def _resolution_key(resolution: CaseResolution | None) -> str | None:
+    return next((key for key, (value, _) in RESOLUTIONS.items() if value == resolution), None)
 
 
 def _facts(state: CaseState) -> str:

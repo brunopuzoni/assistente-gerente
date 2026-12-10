@@ -36,12 +36,13 @@ search_guidance busca na base de conhecimento do gerente (regras do PIX e do MED
 
 cancel_held_payment e record_case mudam dados: só são chamadas depois da aprovação explícita do gerente, com a idempotency_key gerada junto com a proposta. Uma recusa (not_held, over_limit...) é resultado, não erro.
 
-Comece por get_handoff com o case_id do atendimento e use os ids de for_manager nas outras tools.
+list_cases é a fila do gerente, só com for_manager, para escolher o atendimento. Num atendimento, comece por get_handoff com o case_id recebido e use os ids de for_manager nas outras tools.
 Um id fora da carteira do gerente responde "não encontrado", igual a um id inexistente. Não tente adivinhar outros ids.`
 
 // Store é o que as tools usam dos sistemas simulados.
 type Store interface {
 	Case(ctx context.Context, managerID string, id domain.CaseID) (store.Case, error)
+	Cases(ctx context.Context, managerID string) ([]store.CaseSummary, error)
 	Customer(ctx context.Context, managerID string, id domain.CustomerID) (store.Customer, error)
 	Payment(ctx context.Context, managerID string, id domain.PaymentID) (store.Payment, error)
 	RecentPayments(ctx context.Context, managerID string, customerID domain.CustomerID, limit int) ([]store.Payment, error)
@@ -100,6 +101,11 @@ func registerTools(c *catalog, h handlers) error {
 			Description: "O atendimento encaminhado pelo app: a conversa da cliente com o app e os ids da cliente e da transação. Comece por aqui." + audience,
 			Annotations: readOnly,
 		}, h.getHandoff),
+		addTool(c, &mcp.Tool{
+			Name:        "list_cases",
+			Description: "A fila do gerente: os casos encaminhados pelo app à carteira dele, abertos e encerrados, para a tela de escolha do atendimento. Tudo em for_manager. Num atendimento, o case_id já vem na partida: não é preciso listar.",
+			Annotations: readOnly,
+		}, h.listCases),
 		addTool(c, &mcp.Tool{
 			Name:        "get_customer",
 			Description: "A cliente: nome, situação da conta e relacionamento." + audience,

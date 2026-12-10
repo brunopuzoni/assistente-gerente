@@ -15,6 +15,7 @@ from assistant.config import Settings
 from assistant.contract import (
     CancelResult,
     CaseID,
+    CaseList,
     CaseNotes,
     CaseResolution,
     Customer,
@@ -118,6 +119,9 @@ class BankClient:
 
     async def get_handoff(self, case_id: CaseID) -> Handoff:
         return await self._call("get_handoff", {"case_id": case_id}, Handoff)
+
+    async def list_cases(self) -> CaseList:
+        return await self._call("list_cases", {}, CaseList)
 
     async def get_customer(self, customer_id: CustomerID) -> Customer:
         return await self._call("get_customer", {"customer_id": customer_id}, Customer)

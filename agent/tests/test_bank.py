@@ -33,6 +33,16 @@ async def test_reads_the_case_and_follows_its_ids(bank: BankClient) -> None:
 
 
 @pytest.mark.anyio
+async def test_list_cases_reads_the_queue(bank: BankClient, data: FakeData) -> None:
+    queue = await bank.list_cases()
+
+    assert [c.id for c in queue.cases] == ["case_01"]
+    assert queue.cases[0].for_manager.customer_name == "Helena Duarte"
+    assert queue.cases[0].for_manager.amount_cents == 350000
+    assert data.calls == [("list_cases", {})]
+
+
+@pytest.mark.anyio
 async def test_sections_are_typed_by_audience(bank: BankClient) -> None:
     payment = await bank.get_payment("pay_01")
 

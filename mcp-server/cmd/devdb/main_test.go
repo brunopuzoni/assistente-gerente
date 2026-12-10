@@ -32,8 +32,8 @@ func TestResetTwice(t *testing.T) {
 	if err := db.QueryRowContext(t.Context(), `SELECT COUNT(*) FROM cases`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 2 {
-		t.Errorf("%d casos depois de dois resets, quero 2", n)
+	if n != 4 {
+		t.Errorf("%d casos depois de dois resets, quero 4", n)
 	}
 }
 

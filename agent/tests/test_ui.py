@@ -18,7 +18,7 @@ from assistant import ui
 from assistant.attendance import Attendance, LastReply
 from assistant.bank import BankClient, UnavailableError
 from assistant.cli import STALLED_NOTICE
-from assistant.contract import CaseID
+from assistant.contract import CaseID, CaseList
 from assistant.graph import build_graph
 from assistant.nodes import REJECTED_NOTICE, Deps
 from assistant.state import checkpoint_serializer
@@ -58,7 +58,12 @@ def app(
             if isinstance(bank, LostResponseBank) and bank.lost:
                 already_lost.append(True)
 
+    async def fetch_queue() -> CaseList:
+        async with Client(build_server(data), cache=None) as client:
+            return await BankClient(client).list_cases()
+
     monkeypatch.setattr(ui, "connect", connect)
+    monkeypatch.setattr(ui, "fetch_queue", fetch_queue)
     monkeypatch.setenv("UI_CASE", "case_01")
     return AppTest.from_file(str(SCRIPT), default_timeout=10)
 
@@ -136,6 +141,11 @@ def test_approving_a_cancel_runs_it_once(app: AppTest, data: FakeData) -> None:
     # O selo acompanha o cancelamento, sem o aviso de mudança: quem mudou foi o gerente.
     assert "Cancelada" in text_of(app.columns[4])
     assert not app.warning
+    # A sugestão de encerrar: o formulário aberto, com o desfecho marcado.
+    assert [m.value for m in app.success] == [ui.CLOSE_AFTER_CANCEL_MESSAGE]
+    close = next(e for e in app.expander if e.label == "Encerrar o atendimento")
+    assert close.proto.expanded
+    assert app.selectbox[0].value == "2"
 
 
 def test_refusing_a_cancel_changes_nothing(app: AppTest, data: FakeData) -> None:
@@ -253,3 +263,89 @@ def test_another_manager_never_sees_the_checkpoint(app: AppTest, data: FakeData,
     ]
     assert not other.subheader
     assert MANAGER_ONLY not in text_of(other)
+
+
+def test_the_sidebar_lists_the_queue_with_the_open_case_selected(app: AppTest, data: FakeData) -> None:
+    data.add_second_case()
+
+    app.run()
+
+    picker = app.sidebar.radio[0]
+    assert [unescape(o) for o in picker.options] == [
+        "Helena Duarte · R$ 3.500,00  \n:gray[case_01 · 05/12 10:36]",
+        "Marina Costa · R$ 4.200,00  \n:gray[case_03 · 05/12 15:00]",
+    ]
+    assert picker.value == "case_01"
+
+
+def test_switching_cases_keeps_each_screen(app: AppTest, data: FakeData) -> None:
+    data.add_second_case()
+    app.run()
+    app.chat_input[0].set_value("Ela quer cancelar").run()
+
+    app.sidebar.radio[0].set_value("case_03").run()
+
+    assert not app.exception
+    assert app.title[0].value == "Atendimento case_03"
+    assert "Marina Costa" in text_of(app)
+    assert not app.chat_input[0].disabled
+
+    app.sidebar.radio[0].set_value("case_01").run()
+
+    # A proposta pendente continua no case_01, e a tela dele volta como estava.
+    assert app.title[0].value == "Atendimento case_01"
+    assert "Proposta: cancelar o PIX" in unescape(text_of(say(app)))
+    assert app.chat_input[0].disabled
+
+
+def test_closing_a_case_shows_it_closed_in_the_queue(app: AppTest, data: FakeData) -> None:
+    app.run()
+    app.text_area[0].set_value("Cliente vai aguardar.")
+    app.button[-1].click().run()
+    app.button(key="approve").click().run()
+
+    assert data.cases["case_01"]["for_manager"]["status"] == "closed"
+    assert app.sidebar.radio[0].options[0].endswith(":gray-badge[Encerrado]")
+    assert app.sidebar.radio[0].value == "case_01"
+
+
+def test_without_the_queue_the_case_still_opens(app: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def down() -> CaseList:
+        raise UnavailableError("servidor fora do ar")
+
+    monkeypatch.setattr(ui, "fetch_queue", down)
+
+    app.run()
+
+    assert not app.exception
+    assert [w.value for w in app.sidebar.warning] == [
+        "A fila de casos não carregou: servidor fora do ar. "
+        "O caso aberto continua; a fila tenta de novo no próximo clique."
+    ]
+    assert app.title[0].value == "Atendimento case_01"
+
+
+def test_a_case_closed_in_the_cli_opens_closed_on_the_screen(app: AppTest, data: FakeData) -> None:
+    app.run()
+    data.cases["case_01"]["for_manager"]["status"] = "closed"
+
+    # Uma sessão nova da tela, com o checkpoint ainda do caso aberto.
+    reloaded = AppTest.from_file(str(SCRIPT), default_timeout=10)
+    reloaded.run()
+
+    assert "Atendimento encerrado." in text_of(say(reloaded))
+    assert reloaded.chat_input[0].disabled
+
+
+def test_a_case_closed_elsewhere_locks_the_open_screen(
+    app: AppTest, data: FakeData, classifier: FakeClassifier
+) -> None:
+    app.run()
+    data.cases["case_01"]["for_manager"]["status"] = "closed"
+
+    app.chat_input[0].set_value("Ela quer cancelar").run()
+
+    assert "Atendimento encerrado." in text_of(say(app))
+    assert app.chat_input[0].disabled
+    assert classifier.seen == []
+    assert "Ela quer cancelar" not in text_of(say(app))

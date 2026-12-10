@@ -45,31 +45,35 @@ func TestSeedCaseMessagesAreChronological(t *testing.T) {
 		t.Fatalf("Seed: %v", err)
 	}
 
-	rows, err := db.QueryContext(t.Context(),
-		`SELECT sent_at FROM case_messages WHERE case_id = ? ORDER BY seq`, SeedCaseID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = rows.Close() }()
+	for _, id := range []string{SeedCaseID, SeedOtherCaseID, SeedRoutineCaseID, SeedSpareCaseID} {
+		t.Run(id, func(t *testing.T) {
+			rows, err := db.QueryContext(t.Context(),
+				`SELECT sent_at FROM case_messages WHERE case_id = ? ORDER BY seq`, id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = rows.Close() }()
 
-	var prev string
-	n := 0
-	for rows.Next() {
-		var sentAt string
-		if err := rows.Scan(&sentAt); err != nil {
-			t.Fatal(err)
-		}
-		if sentAt < prev {
-			t.Errorf("mensagem %d enviada em %s, antes da anterior (%s)", n+1, sentAt, prev)
-		}
-		prev = sentAt
-		n++
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if n == 0 {
-		t.Fatal("caso sem mensagens")
+			var prev string
+			n := 0
+			for rows.Next() {
+				var sentAt string
+				if err := rows.Scan(&sentAt); err != nil {
+					t.Fatal(err)
+				}
+				if sentAt < prev {
+					t.Errorf("mensagem %d enviada em %s, antes da anterior (%s)", n+1, sentAt, prev)
+				}
+				prev = sentAt
+				n++
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatal(err)
+			}
+			if n == 0 {
+				t.Fatal("caso sem mensagens")
+			}
+		})
 	}
 }
 
