@@ -118,9 +118,8 @@ def perform(view: View, action: Callable[[Attendance], Awaitable[Round | None]])
                 out = await action(attendance)
             except SHOWN_ERRORS as err:
                 view.error = _describe(err, view.case_id)
-                # O checkpoint é por caso, não por gerente: se a abertura falhou,
-                # o servidor não confirmou o acesso, e o que está gravado pode
-                # ser o atendimento de outro gerente.
+                # Uma abertura que falhou no meio deixa o checkpoint pela metade,
+                # sem a cliente ou a transação: a tela fica só com a mensagem.
                 if view.state is None:
                     return None
             # Mesmo quando a ação falhou: uma ação aprovada que caiu deixa o
@@ -150,9 +149,6 @@ async def open_case(attendance: Attendance) -> Round | None:
     """
     pending = await attendance.pending()
     if pending.proposal is not None or pending.stalled:
-        # Sem a rodada de abertura, ninguém perguntou ao servidor se este
-        # gerente pode ver o caso; o checkpoint não sabe de quem ele é.
-        await attendance.deps.bank.get_handoff(attendance.case_id)
         return None
     return await attendance.open()
 
