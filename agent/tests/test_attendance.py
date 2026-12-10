@@ -17,7 +17,7 @@ from assistant.attendance import (
     NothingToResumeError,
     Round,
 )
-from assistant.bank import UnavailableError
+from assistant.bank import NotFoundError, UnavailableError
 from assistant.graph import CaseGraph
 from assistant.nodes import REJECTED_NOTICE, Deps
 from assistant.state import CancelProposal, CloseRequest
@@ -124,8 +124,8 @@ async def test_a_dropped_action_blocks_new_rounds_until_resumed(graph: CaseGraph
             await session.open()
 
         out = await session.resume()
+        assert not await attendance(graph, deps).stalled()
 
-    assert not await attendance(graph, deps).stalled()
     assert "Transação cancelada." in (out.state.get("notice") or "")
     assert len({c["idempotency_key"] for c in data.effects("cancel_held_payment")}) == 1
 
@@ -171,3 +171,35 @@ async def test_a_closed_case_opens_read_only(graph: CaseGraph, deps: Deps, data:
     data.cases[CASE]["for_manager"]["status"] = "closed"
 
     assert (await attendance(graph, deps).open()).read_only
+
+
+def outside_the_portfolio(data: FakeData) -> None:
+    """Outro gerente: o servidor confere a carteira em toda leitura, e para ele
+    o caso, a cliente e a transação não existem."""
+    data.cases.clear()
+    data.customers.clear()
+    data.payments.clear()
+
+
+CHECKPOINT_READS: dict[str, Callable[[Attendance], Awaitable[object]]] = {
+    "pending": lambda a: a.pending(),
+    "state": lambda a: a.state(),
+    "conversation": lambda a: a.conversation(),
+    "answer": lambda a: a.answer(approve=True),
+    "resume": lambda a: a.resume(),
+}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("call", CHECKPOINT_READS)
+async def test_another_manager_never_reads_the_checkpoint(
+    graph: CaseGraph, deps: Deps, data: FakeData, call: str
+) -> None:
+    await attendance(graph, deps).say(CANCEL)
+    outside_the_portfolio(data)
+
+    # O checkpoint é por caso: o mesmo case_id cai no atendimento gravado.
+    with pytest.raises(NotFoundError):
+        await CHECKPOINT_READS[call](attendance(graph, deps))
+
+    assert data.effects("cancel_held_payment") == []

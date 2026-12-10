@@ -6,7 +6,7 @@ import pytest
 from langgraph.types import Command
 from mcp import Client
 
-from assistant.bank import BankClient, UnavailableError
+from assistant.bank import BankClient, NotFoundError, UnavailableError
 from assistant.cli import STALLED_NOTICE, Session, format_facts, main, read_line
 from assistant.contract import CaseID, Handoff
 from assistant.graph import CaseGraph, round_input, thread_config
@@ -190,6 +190,24 @@ async def test_reopening_asks_the_pending_approval_first(graph: CaseGraph, deps:
     assert terminal.lines[0] == "Este atendimento tem uma ação esperando a sua aprovação."
     assert "Transação cancelada." in terminal.output
     assert len(data.effects("cancel_held_payment")) == 1
+
+
+@pytest.mark.anyio
+async def test_reopening_shows_nothing_to_another_manager(graph: CaseGraph, deps: Deps, data: FakeData) -> None:
+    config = thread_config(CASE)
+    await graph.ainvoke(round_input(CASE), config, context=deps)
+    await graph.ainvoke(round_input(CASE, "Ela quer cancelar"), config, context=deps)
+    # Outro gerente no mesmo case_id: o servidor não acha nada na carteira dele.
+    data.cases.clear()
+    data.customers.clear()
+    data.payments.clear()
+
+    terminal = Terminal(["sim", "/sair"])
+    with pytest.raises(NotFoundError):
+        await Session(graph, deps, CASE, terminal.ask, terminal.show).run()
+
+    assert terminal.lines == []
+    assert data.effects("cancel_held_payment") == []
 
 
 @pytest.mark.anyio
