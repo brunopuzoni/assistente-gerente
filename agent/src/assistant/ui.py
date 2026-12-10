@@ -13,6 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequen
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from importlib.metadata import version
+from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
 
@@ -44,6 +45,7 @@ from assistant.state import CaseState, CloseRequest
 
 DEFAULT_CASE = "case_01"
 DEFAULT_GRAFANA_URL = "http://localhost:3000"
+STYLE = Path(__file__).with_name("ui.css")
 
 STATUS_COLORS: dict[PaymentStatus, Literal["orange", "green", "gray", "blue"]] = {
     "held": "orange",
@@ -181,7 +183,8 @@ def _telemetry() -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="Assistente do gerente", layout="wide")
+    st.set_page_config(page_title="Assistente do gerente", page_icon=":material/support_agent:", layout="wide")
+    st.html(f"<style>{STYLE.read_text(encoding='utf-8')}</style>")
     _telemetry()
     view: View | None = st.session_state.get("view")
     if view is None:
@@ -193,14 +196,23 @@ def main() -> None:
 
 
 def render(view: View) -> None:
-    st.title(f"Atendimento {view.case_id}")
-    if view.error:
-        st.error(view.error)
-    if view.message:
-        st.success(view.message)
     state = view.state
+    with st.container(horizontal=True, vertical_alignment="center"):
+        st.title(f"Atendimento {view.case_id}", anchor=False)
+        if state is not None and st.button(
+            "Reler a transação",
+            icon=":material/refresh:",
+            disabled=view.blocked,
+            help="O antifraude pode ter liberado o PIX",
+        ):
+            with st.spinner("Relendo a transação…"):
+                act(view, "refresh", "Transação relida", lambda a: a.refresh())
+    if view.error:
+        st.error(view.error, icon=":material/error:")
+    if view.message:
+        st.success(view.message, icon=":material/check_circle:")
     if state is None:
-        if st.button("Tentar de novo"):
+        if st.button("Tentar de novo", icon=":material/refresh:"):
             with st.spinner("Abrindo o atendimento…"):
                 perform(view, open_case)
             st.rerun()
@@ -218,25 +230,24 @@ def render(view: View) -> None:
 
 def _header(view: View, state: CaseState) -> None:
     customer, payment = state["customer"].for_customer, state["payment"].for_customer
-    cols = st.columns([1.3, 1, 1.3, 1.2, 1, 1.2])
-    cols[0].markdown(f"**Cliente**  \n{_md(customer.name)}")
-    cols[1].markdown(f"**PIX**  \n{_md(format_brl(payment.amount_cents))}")
-    cols[2].markdown(f"**Para**  \n{_md(payment.recipient_name)}")
-    cols[3].markdown(f"**Em**  \n{_md(format_dt(payment.paid_at))}")
-    with cols[4]:
-        st.markdown("**Situação**")
-        st.badge(payment.status_label, color=STATUS_COLORS[state["payment"].for_manager.status])
     deadline = format_dt(payment.review_deadline) if payment.review_deadline is not None else "—"
-    cols[5].markdown(f"**Prazo da análise**  \n{_md(deadline)}")
+    color = STATUS_COLORS[state["payment"].for_manager.status]
+    with st.container(key="case_header"):
+        cols = st.columns([1.3, 1, 1.3, 1.2, 1, 1.2])
+        cols[0].markdown(f"**Cliente**  \n{_md(customer.name)}")
+        cols[1].markdown(f"**PIX**  \n{_md(format_brl(payment.amount_cents))}")
+        cols[2].markdown(f"**Para**  \n{_md(payment.recipient_name)}")
+        cols[3].markdown(f"**Em**  \n{_md(format_dt(payment.paid_at))}")
+        # O selo no mesmo parágrafo do rótulo, alinhado com os outros valores.
+        cols[4].markdown(f"**Situação**  \n:{color}-badge[{_md(payment.status_label)}]")
+        cols[5].markdown(f"**Prazo da análise**  \n{_md(deadline)}")
     if (status_change := state.get("status_change")) and not view.own_change:
-        st.warning(status_change, icon="⚠️")
-    if st.button("Reler a transação", disabled=view.blocked, help="O antifraude pode ter liberado o PIX"):
-        with st.spinner("Relendo a transação…"):
-            act(view, "refresh", "Transação relida", lambda a: a.refresh())
+        st.warning(status_change, icon=":material/warning:")
 
 
 def _what_she_heard(state: CaseState) -> None:
-    st.subheader("O que a cliente já ouviu")
+    st.subheader("O que a cliente já ouviu", anchor=False)
+    st.caption("Do assistente do app, antes de chegar a você.")
     summary = state.get("summary")
     if summary is None:
         # Sem resumo, a conversa inteira: o gerente nunca fica sem saber o que ela ouviu.
@@ -246,7 +257,7 @@ def _what_she_heard(state: CaseState) -> None:
     st.markdown("\n".join(f"- {_md(item)}" for item in summary.customer_said))
     st.markdown("**O app já informou**")
     st.markdown("\n".join(f"- {_md(item)}" for item in summary.app_told) or "- nada")
-    with st.expander("Conversa inteira"):
+    with st.expander("Conversa inteira", icon=":material/forum:"):
         _conversation(state)
 
 
@@ -257,22 +268,23 @@ def _conversation(state: CaseState) -> None:
 
 
 def _what_you_can_say(view: View, state: CaseState) -> None:
-    st.subheader("O que você pode dizer")
+    st.subheader("O que você pode dizer", anchor=False)
+    st.caption("A fala sugerida usa só o que a cliente pode ouvir.")
     if view.closed:
-        st.info("Atendimento encerrado.")
+        st.info("Atendimento encerrado.", icon=":material/lock:")
     if (proposal := view.pending.proposal) is not None:
-        with st.container(border=True):
-            st.markdown("**Esperando a sua aprovação**")
+        with st.container(border=True, key="proposal"):
+            st.markdown("**:material/approval: Esperando a sua aprovação**")
             st.markdown(_md(format_proposal(proposal, state["payment"])))
             approve, refuse = st.columns(2)
-            if approve.button("Aprovar", type="primary", key="approve", use_container_width=True):
+            if approve.button("Aprovar", type="primary", key="approve", icon=":material/check:", width="stretch"):
                 with st.spinner("Executando…"):
                     act(view, "approval", "Você aprovou", with_effect(view, lambda a: a.answer(approve=True)))
-            if refuse.button("Recusar", key="refuse", use_container_width=True):
+            if refuse.button("Recusar", key="refuse", icon=":material/close:", width="stretch"):
                 act(view, "approval", "Você recusou", lambda a: a.answer(approve=False))
     if view.pending.stalled:
-        st.warning(STALLED_NOTICE)
-        if st.button("Retomar a ação", type="primary"):
+        st.warning(STALLED_NOTICE, icon=":material/sync_problem:")
+        if st.button("Retomar a ação", type="primary", icon=":material/replay:"):
             with st.spinner("Retomando…"):
                 act(view, "resume", "Ação retomada", with_effect(view, lambda a: a.resume()))
     utterance = st.chat_input("O que a cliente perguntou ou pediu?", disabled=view.blocked)
@@ -280,13 +292,14 @@ def _what_you_can_say(view: View, state: CaseState) -> None:
         text = utterance.strip()
         with st.status("Redigindo a fala…"):
             act(view, "utterance", text, lambda a: a.say(text))
-    for i, turn in enumerate(reversed(view.turns)):
-        _turn(view, turn, latest=i == 0)
+    # As chaves seguem a ordem de chegada: a rodada mantém a chave quando outra entra em cima.
+    for index in reversed(range(len(view.turns))):
+        _turn(view, view.turns[index], index, latest=index == len(view.turns) - 1)
     _close_form(view)
 
 
-def _turn(view: View, turn: Turn, *, latest: bool) -> None:
-    with st.container(border=True):
+def _turn(view: View, turn: Turn, index: int, *, latest: bool) -> None:
+    with st.container(border=True, key=f"turn_{index}"):
         match turn.kind:
             case "utterance":
                 st.markdown(f"**Cliente:** {_md(turn.label)}")
@@ -297,33 +310,36 @@ def _turn(view: View, turn: Turn, *, latest: bool) -> None:
         # o gerente já a viu: a rodada traz só o desfecho.
         if reply is not None and turn.kind in ("utterance", "close"):
             st.markdown("**Fala sugerida**")
-            st.markdown(_md(reply.text))
+            with st.container(key=f"reply_{index}"):
+                st.markdown(_md(reply.text))
             passages = {p.id: p for p in _passages(g.for_customer.passages for g in turn.state.get("guidance", ()))}
             if reply.citations:
-                cols = st.columns(len(reply.citations))
-                for col, citation in zip(cols, reply.citations, strict=True):
-                    passage = passages[citation]
-                    with col.popover(f"[{citation}]"):
-                        st.markdown(f"**{_md(passage.title)}**")
-                        st.markdown(_md(passage.text))
+                with st.container(horizontal=True, gap="small"):
+                    for citation in reply.citations:
+                        passage = passages[citation]
+                        # O título no botão: o id da base não diz nada ao gerente.
+                        with st.popover(passage.title, icon=":material/menu_book:", help=citation):
+                            st.markdown(f"**{_md(passage.title)}**")
+                            st.markdown(_md(passage.text))
             source = "texto fixo" if reply.source == "fixed" else "assistente"
-            st.caption(f"✓ Passou no verificador de vazamento · {source}")
+            st.caption(f":material/verified_user: Passou no verificador de vazamento · {source}")
             if latest and view.last_reply is not None and view.last_reply.reply == reply:
                 _feedback(view)
         if notice := turn.state.get("notice"):
-            st.info(notice)
+            st.info(notice, icon=":material/info:")
 
 
 def _feedback(view: View) -> None:
     if view.last_reply is not None and view.last_reply.rated:
         st.caption("Avaliação registrada.")
         return
-    useful, not_useful = st.columns(2)
     choice: bool | None = None
-    if useful.button("Útil", key="useful", use_container_width=True):
-        choice = True
-    if not_useful.button("Não útil", key="not_useful", use_container_width=True):
-        choice = False
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.caption("A fala ajudou?")
+        if st.button("Útil", key="useful", icon=":material/thumb_up:", type="tertiary"):
+            choice = True
+        if st.button("Não útil", key="not_useful", icon=":material/thumb_down:", type="tertiary"):
+            choice = False
     if choice is None:
         return
     match rate(view.last_reply, useful=choice):
@@ -335,10 +351,10 @@ def _feedback(view: View) -> None:
 
 
 def _close_form(view: View) -> None:
-    with st.expander("Encerrar o atendimento"), st.form("close"):
+    with st.expander("Encerrar o atendimento", icon=":material/task_alt:"), st.form("close", border=False):
         key = st.selectbox("Desfecho", list(RESOLUTIONS), format_func=lambda k: RESOLUTIONS[k][1])
-        notes = st.text_area("Notas do atendimento", max_chars=2000)
-        if not st.form_submit_button("Encerrar", disabled=view.blocked):
+        notes = st.text_area("Notas do atendimento", max_chars=2000, placeholder="O que foi combinado com a cliente")
+        if not st.form_submit_button("Encerrar", disabled=view.blocked, icon=":material/task_alt:"):
             return
         resolution, label = RESOLUTIONS[key]
         try:
@@ -350,13 +366,14 @@ def _close_form(view: View) -> None:
 
 
 def _only_for_you(state: CaseState) -> None:
-    with st.container(border=True):
-        st.subheader("Só para você")
+    with st.container(border=True, key="only_for_you"):
+        st.subheader("Só para você", anchor=False)
         st.caption("Nada daqui vai para a fala da cliente.")
         customer, payment = state["customer"].for_manager, state["payment"].for_manager
+        label = state["payment"].for_customer.status_label
         lines = [
             f"- **Segmento:** {_md(customer.segment)}, cliente desde {customer.customer_since:%d/%m/%Y}",
-            f"- **Estado da transação:** {payment.status}",
+            f"- **Estado da transação:** {_md(label)} · `{payment.status}`",
         ]
         if payment.hold_reason is not None:
             lines.append(f"- **Motivo da retenção:** {_md(payment.hold_reason)}")
