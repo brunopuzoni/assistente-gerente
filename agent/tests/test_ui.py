@@ -218,3 +218,38 @@ def test_a_new_session_picks_up_the_pending_proposal(app: AppTest, data: FakeDat
     assert reloaded.chat_input[0].disabled
     reloaded.button(key="approve").click().run()
     assert len(data.effects("cancel_held_payment")) == 1
+
+
+def test_a_case_outside_the_portfolio_is_only_a_message(app: AppTest, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("UI_CASE", "case_99")
+
+    app.run()
+
+    assert not app.exception
+    assert [e.value for e in app.error] == [
+        "Não achamos o atendimento case_99 na sua carteira. Confira o número do caso."
+    ]
+    assert not app.subheader
+
+
+@pytest.mark.parametrize("utterance", [None, "Ela quer cancelar"], ids=["idle", "pending_proposal"])
+def test_another_manager_never_sees_the_checkpoint(app: AppTest, data: FakeData, utterance: str | None) -> None:
+    app.run()
+    if utterance:
+        app.chat_input[0].set_value(utterance).run()
+
+    # O checkpoint é por caso: outro gerente abrindo o mesmo case_id cai no
+    # mesmo atendimento gravado. O servidor confere a carteira em toda
+    # leitura, e para ele o caso, a cliente e a transação não existem.
+    data.cases.clear()
+    data.customers.clear()
+    data.payments.clear()
+    other = AppTest.from_file(str(SCRIPT), default_timeout=10)
+    other.run()
+
+    assert not other.exception
+    assert [e.value for e in other.error] == [
+        "Não achamos o atendimento case_01 na sua carteira. Confira o número do caso."
+    ]
+    assert not other.subheader
+    assert MANAGER_ONLY not in text_of(other)

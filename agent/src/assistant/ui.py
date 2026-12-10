@@ -32,7 +32,7 @@ from assistant.attendance import (
     Round,
     rate,
 )
-from assistant.bank import BankClient, BankError
+from assistant.bank import BankClient, BankError, NotFoundError
 from assistant.claude import ClaudeLLM
 from assistant.cli import RESOLUTIONS, STALLED_NOTICE, format_proposal
 from assistant.config import ConfigError, Settings
@@ -117,7 +117,12 @@ def perform(view: View, action: Callable[[Attendance], Awaitable[Round | None]])
             try:
                 out = await action(attendance)
             except SHOWN_ERRORS as err:
-                view.error = str(err)
+                view.error = _describe(err, view.case_id)
+                # O checkpoint é por caso, não por gerente: se a abertura falhou,
+                # o servidor não confirmou o acesso, e o que está gravado pode
+                # ser o atendimento de outro gerente.
+                if view.state is None:
+                    return None
             # Mesmo quando a ação falhou: uma ação aprovada que caiu deixa o
             # grafo parado no act, e a tela precisa mostrar o "Retomar".
             view.last_reply = attendance.last_reply
@@ -129,7 +134,7 @@ def perform(view: View, action: Callable[[Attendance], Awaitable[Round | None]])
     try:
         out = asyncio.run(run())
     except SHOWN_ERRORS as err:
-        view.error = str(err)
+        view.error = _describe(err, view.case_id)
         return None
     if out is not None:
         view.span_context = out.span_context
@@ -145,8 +150,19 @@ async def open_case(attendance: Attendance) -> Round | None:
     """
     pending = await attendance.pending()
     if pending.proposal is not None or pending.stalled:
+        # Sem a rodada de abertura, ninguém perguntou ao servidor se este
+        # gerente pode ver o caso; o checkpoint não sabe de quem ele é.
+        await attendance.deps.bank.get_handoff(attendance.case_id)
         return None
     return await attendance.open()
+
+
+def _describe(err: Exception, case_id: CaseID) -> str:
+    """A mensagem que o gerente lê. O servidor responde igual a um caso que não
+    existe e a um de outra carteira, e a tela também não distingue os dois."""
+    if isinstance(err, NotFoundError):
+        return f"Não achamos o atendimento {case_id} na sua carteira. Confira o número do caso."
+    return str(err)
 
 
 def with_effect(
