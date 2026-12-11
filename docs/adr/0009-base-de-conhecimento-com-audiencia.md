@@ -55,6 +55,8 @@ O conjunto também inclui perguntas cujo trecho mais relevante é restrito, para
 
 A cobertura entrou na implementação. Com o score mínimo sozinho, 11 de 16 perguntas fora da base (cheque especial, segunda via do cartão) ainda recebiam trechos: o BM25 não é comparável entre perguntas, e uma única palavra rara da pergunta dá a um trecho fora do assunto um score maior que o da resposta certa a uma pergunta feita só de palavras comuns da base. Subir o score mínimo calaria a busca nas perguntas mais comuns. Com a cobertura, a abstenção foi de 5 para 15 em 16. O custo foi uma abstenção indevida a mais (de 2 para 3 em 35) e o recall@5 de 0,881 para 0,857. Os dois limites se completam: numa pergunta de um termo, a cobertura é sempre total, e é o score mínimo que corta a coincidência fraca.
 
+- **Medido de novo em 10/12, com o conjunto ampliado** para 57 perguntas, 18 delas escritas depois da calibração: 41 com resposta na base e 16 sem. A cobertura leva a abstenção de 5 para 15 em 16, com uma abstenção indevida a mais (de 2 para 3 em 41), o recall@5 de 0,907 para 0,894 e o MRR de 0,882 para 0,858. A troca é a mesma da primeira medição. Os pisos do teste seguem esses números ([`guidance_eval_test.go`](../../mcp-server/internal/store/guidance_eval_test.go)).
+
 **Citações verificadas no agente.** A fala sugerida cita o id de cada trecho que usa. O verificador do agente confere, em código, que cada id citado veio de um `for_customer` recuperado na mesma rodada do atendimento. Uma citação de trecho `gerente`, ou inventada, reprova a fala, como um vazamento.
 
 **Onde a busca entra no fluxo:**
