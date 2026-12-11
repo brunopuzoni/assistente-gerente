@@ -111,6 +111,15 @@ make agent-run                    # o mesmo .env liga a telemetria do agente
 
 Na pasta "Assistente do gerente" do Grafana há dois dashboards. "Servidor MCP: tools" mostra o volume, a taxa de erro, a latência e as recusas do banco por tool. "Agente: rodadas e LLM" mostra a latência das rodadas e de cada nó do grafo, a latência, os tokens e o custo de cada etapa de LLM e as avaliações do gerente. Um trace vai da fala do gerente às tools no servidor. No CLI, `/util` e `/nao-util` avaliam a última fala sugerida. `make obs-down` derruba o container.
 
+O container guarda as métricas, os traces e os logs dentro dele, sem volume. Para levá-los a outro computador:
+
+```bash
+make o11y-export                  # neste computador, com o LGTM de pé: salva tudo em o11y.tgz
+make o11y-import                  # no outro, com o o11y.tgz na raiz: recria o LGTM com esses dados
+```
+
+O import apaga os dados que o LGTM de lá já tinha. Os dashboards abrem na última meia hora: escolha um período que cubra a data dos dados.
+
 ### Avaliação do agente
 
 ```bash

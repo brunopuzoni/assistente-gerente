@@ -50,7 +50,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum(max_over_time(assistente_round_duration_seconds_count{job=\"assistente-agente\"}[$__range])))",
+          "expr": "round(sum by () ((increase(assistente_round_duration_seconds_count{job=\"assistente-agente\"}[$__range]) and assistente_round_duration_seconds_count{job=\"assistente-agente\"} offset $__range) or ((increase(assistente_round_duration_seconds_count{job=\"assistente-agente\"}[$__range]) + min_over_time(assistente_round_duration_seconds_count{job=\"assistente-agente\"}[$__range])) unless assistente_round_duration_seconds_count{job=\"assistente-agente\"} offset $__range) or (max_over_time(assistente_round_duration_seconds_count{job=\"assistente-agente\"}[$__range]) unless assistente_round_duration_seconds_count{job=\"assistente-agente\"} offset $__range)))",
           "range": false,
           "instant": true
         }
@@ -96,7 +96,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (max_over_time(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__range])))",
+          "expr": "histogram_quantile(0.95, sum by (le) ((increase(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__range]) and assistente_round_duration_seconds_bucket{job=\"assistente-agente\"} offset $__range) or ((increase(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__range]) + min_over_time(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__range])) unless assistente_round_duration_seconds_bucket{job=\"assistente-agente\"} offset $__range) or (max_over_time(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__range]) unless assistente_round_duration_seconds_bucket{job=\"assistente-agente\"} offset $__range)))",
           "range": false,
           "instant": true
         }
@@ -142,7 +142,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "(sum(max_over_time(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range])) * 0.10 + sum(max_over_time(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range])) * 0.50) / 1e6",
+          "expr": "(sum by () ((increase(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range]) and gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"} offset $__range) or ((increase(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range]) + min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range])) unless gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"} offset $__range) or (max_over_time(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range]) unless gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"} offset $__range)) * 0.10 + sum by () ((increase(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range]) and gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"} offset $__range) or ((increase(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range]) + min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range])) unless gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"} offset $__range) or (max_over_time(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"}[$__range]) unless gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\",gen_ai_request_model=\"claude-haiku-5-5\"} offset $__range)) * 0.50) / 1e6",
           "range": false,
           "instant": true
         }
@@ -189,7 +189,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(max_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\",gen_ai_evaluation_score_label=\"useful\"}[$__range])) / sum(max_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]))",
+          "expr": "(sum by () ((increase(assistente_suggestion_feedback_total{job=\"assistente-agente\",gen_ai_evaluation_score_label=\"useful\"}[$__range]) and assistente_suggestion_feedback_total{job=\"assistente-agente\",gen_ai_evaluation_score_label=\"useful\"} offset $__range) or ((increase(assistente_suggestion_feedback_total{job=\"assistente-agente\",gen_ai_evaluation_score_label=\"useful\"}[$__range]) + min_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\",gen_ai_evaluation_score_label=\"useful\"}[$__range])) unless assistente_suggestion_feedback_total{job=\"assistente-agente\",gen_ai_evaluation_score_label=\"useful\"} offset $__range) or (max_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\",gen_ai_evaluation_score_label=\"useful\"}[$__range]) unless assistente_suggestion_feedback_total{job=\"assistente-agente\",gen_ai_evaluation_score_label=\"useful\"} offset $__range)) or vector(0)) / sum by () ((increase(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]) and assistente_suggestion_feedback_total{job=\"assistente-agente\"} offset $__range) or ((increase(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]) + min_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range])) unless assistente_suggestion_feedback_total{job=\"assistente-agente\"} offset $__range) or (max_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]) unless assistente_suggestion_feedback_total{job=\"assistente-agente\"} offset $__range))",
           "range": false,
           "instant": true
         }
@@ -248,7 +248,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, assistente_round_kind) (rate(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, assistente_round_kind) ((increase(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval) and assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}) or ((increase(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval) + min_over_time(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval)) unless assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}) or (max_over_time(assistente_round_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval) unless assistente_round_duration_seconds_bucket{job=\"assistente-agente\"})))",
           "range": true,
           "instant": false,
           "legendFormat": "{{assistente_round_kind}}"
@@ -256,7 +256,14 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 7,
+            "showPoints": "always",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          }
         },
         "overrides": []
       },
@@ -274,7 +281,9 @@
           "sort": "desc"
         }
       },
-      "description": "Sem a primeira leitura de cada sessão do CLI: o rate() precisa de dois pontos."
+      "description": "Cada ponto é o p95 das rodadas daquele intervalo.",
+      "interval": "1m",
+      "maxDataPoints": 120
     },
     {
       "id": 8,
@@ -297,7 +306,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, assistente_graph_node) (rate(assistente_node_duration_seconds_bucket{job=\"assistente-agente\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, assistente_graph_node) ((increase(assistente_node_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval) and assistente_node_duration_seconds_bucket{job=\"assistente-agente\"}) or ((increase(assistente_node_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval) + min_over_time(assistente_node_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval)) unless assistente_node_duration_seconds_bucket{job=\"assistente-agente\"}) or (max_over_time(assistente_node_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval) unless assistente_node_duration_seconds_bucket{job=\"assistente-agente\"})))",
           "range": true,
           "instant": false,
           "legendFormat": "{{assistente_graph_node}}"
@@ -305,7 +314,14 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 7,
+            "showPoints": "always",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          }
         },
         "overrides": []
       },
@@ -323,7 +339,9 @@
           "sort": "desc"
         }
       },
-      "description": "Onde a rodada gasta tempo: classify e draft_reply esperam o LLM; load_case e act, o servidor MCP. Sem a primeira leitura de cada sessão do CLI: o rate() precisa de dois pontos."
+      "description": "Onde a rodada gasta tempo: classify e draft_reply esperam o LLM; load_case e act, o servidor MCP.",
+      "interval": "1m",
+      "maxDataPoints": 120
     },
     {
       "id": 9,
@@ -359,7 +377,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, assistente_llm_stage) (rate(gen_ai_client_inference_duration_seconds_bucket{job=\"assistente-agente\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, assistente_llm_stage) ((increase(gen_ai_client_inference_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval) and gen_ai_client_inference_duration_seconds_bucket{job=\"assistente-agente\"}) or ((increase(gen_ai_client_inference_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval) + min_over_time(gen_ai_client_inference_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval)) unless gen_ai_client_inference_duration_seconds_bucket{job=\"assistente-agente\"}) or (max_over_time(gen_ai_client_inference_duration_seconds_bucket{job=\"assistente-agente\"}[$__interval] offset -$__interval) unless gen_ai_client_inference_duration_seconds_bucket{job=\"assistente-agente\"})))",
           "range": true,
           "instant": false,
           "legendFormat": "{{assistente_llm_stage}}"
@@ -367,7 +385,14 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 7,
+            "showPoints": "always",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          }
         },
         "overrides": []
       },
@@ -385,7 +410,9 @@
           "sort": "desc"
         }
       },
-      "description": "Sem a primeira leitura de cada sessão do CLI: o rate() precisa de dois pontos."
+      "description": "Cada ponto é o p95 das chamadas ao LLM daquele intervalo.",
+      "interval": "1m",
+      "maxDataPoints": 120
     },
     {
       "id": 11,
@@ -408,7 +435,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (assistente_llm_stage) (increase(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\"}[$__rate_interval]))",
+          "expr": "round(sum by (assistente_llm_stage) ((increase(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\"}[$__interval] offset -$__interval) and gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\"}) or ((increase(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\"}[$__interval] offset -$__interval) + min_over_time(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\"}[$__interval] offset -$__interval)) unless gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\"}) or (max_over_time(gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\"}[$__interval] offset -$__interval) unless gen_ai_client_inference_usage_input_tokens_total{job=\"assistente-agente\"})))",
           "range": true,
           "instant": false,
           "legendFormat": "{{assistente_llm_stage}} entrada"
@@ -419,7 +446,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (assistente_llm_stage) (increase(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\"}[$__rate_interval]))",
+          "expr": "round(sum by (assistente_llm_stage) ((increase(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\"}[$__interval] offset -$__interval) and gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\"}) or ((increase(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\"}[$__interval] offset -$__interval) + min_over_time(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\"}[$__interval] offset -$__interval)) unless gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\"}) or (max_over_time(gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\"}[$__interval] offset -$__interval) unless gen_ai_client_inference_usage_output_tokens_total{job=\"assistente-agente\"})))",
           "range": true,
           "instant": false,
           "legendFormat": "{{assistente_llm_stage}} saída"
@@ -427,7 +454,20 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short"
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0,
+            "showPoints": "never",
+            "barAlignment": 1
+          }
         },
         "overrides": []
       },
@@ -436,8 +476,7 @@
           "displayMode": "table",
           "placement": "right",
           "calcs": [
-            "mean",
-            "max"
+            "sum"
           ]
         },
         "tooltip": {
@@ -445,7 +484,9 @@
           "sort": "desc"
         }
       },
-      "description": "A saída inclui os tokens de raciocínio. Sem a primeira leitura de cada sessão do CLI: o rate() precisa de dois pontos."
+      "description": "Tokens de cada etapa em cada intervalo do gráfico. A saída inclui os tokens de raciocínio.",
+      "interval": "1m",
+      "maxDataPoints": 120
     },
     {
       "id": 12,
@@ -468,7 +509,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (assistente_llm_stage, gen_ai_request_model, assistente_prompt_version, error_type) (max_over_time(gen_ai_client_inference_duration_seconds_count{job=\"assistente-agente\"}[$__range]))) > 0",
+          "expr": "round(sum by (assistente_llm_stage, gen_ai_request_model, assistente_prompt_version, error_type) ((increase(gen_ai_client_inference_duration_seconds_count{job=\"assistente-agente\"}[$__range]) and gen_ai_client_inference_duration_seconds_count{job=\"assistente-agente\"} offset $__range) or ((increase(gen_ai_client_inference_duration_seconds_count{job=\"assistente-agente\"}[$__range]) + min_over_time(gen_ai_client_inference_duration_seconds_count{job=\"assistente-agente\"}[$__range])) unless gen_ai_client_inference_duration_seconds_count{job=\"assistente-agente\"} offset $__range) or (max_over_time(gen_ai_client_inference_duration_seconds_count{job=\"assistente-agente\"}[$__range]) unless gen_ai_client_inference_duration_seconds_count{job=\"assistente-agente\"} offset $__range))) > 0",
           "range": false,
           "instant": true,
           "format": "table"
@@ -519,7 +560,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "round(sum by (assistente_prompt_version, assistente_reply_source, gen_ai_evaluation_score_label) (max_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]))) > 0",
+          "expr": "round(sum by (assistente_prompt_version, assistente_reply_source, gen_ai_evaluation_score_label) ((increase(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]) and assistente_suggestion_feedback_total{job=\"assistente-agente\"} offset $__range) or ((increase(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]) + min_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range])) unless assistente_suggestion_feedback_total{job=\"assistente-agente\"} offset $__range) or (max_over_time(assistente_suggestion_feedback_total{job=\"assistente-agente\"}[$__range]) unless assistente_suggestion_feedback_total{job=\"assistente-agente\"} offset $__range))) > 0",
           "range": false,
           "instant": true,
           "format": "table"

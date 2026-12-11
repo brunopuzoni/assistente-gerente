@@ -27,7 +27,7 @@ PAY ?= pay_01
 # perde o websocket pelo repasse do localhost: use o IP do WSL (veja o README).
 UI_ADDRESS ?= 127.0.0.1
 
-.PHONY: help mcp-run mcp-test mcp-lint agent-run ui agent-test agent-lint agent-e2e agent-eval dev-keys dev-token db-reset db-release obs-up obs-down \
+.PHONY: help mcp-run mcp-test mcp-lint agent-run ui agent-test agent-lint agent-e2e agent-eval dev-keys dev-token db-reset db-release obs-up obs-down o11y-export o11y-import \
 	up down docker-agent docker-agent-build docker-token docker-db-reset docker-db-release docker-clean
 
 help: ## Lista os alvos
@@ -83,6 +83,31 @@ obs-up: ## Sobe o Grafana com Prometheus e Tempo (http://localhost:3000) e o col
 
 obs-down: ## Derruba o container de observabilidade
 	docker compose rm --stop --force lgtm
+
+# O LGTM guarda tudo dentro do container, em /data, sem volume. O Grafana
+# fica de fora: os dashboards vêm do repositório.
+O11Y_FILE ?= o11y.tgz
+O11Y_DIRS = prometheus tempo loki
+
+o11y-export: ## Salva as métricas, os traces e os logs do LGTM em O11Y_FILE (o11y.tgz), para levar a outro computador
+	@id="$$(docker compose ps -q lgtm)"; \
+	if [ -z "$$id" ]; then echo "o LGTM não está de pé: suba com make obs-up" >&2; exit 1; fi; \
+	tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; mkdir "$$tmp/o11y"; \
+	for d in $(O11Y_DIRS); do docker cp "$$id:/data/$$d" "$$tmp/o11y/" >/dev/null || exit 1; done; \
+	tar -C "$$tmp" -czf "$(abspath $(O11Y_FILE))" o11y; \
+	echo "dados salvos em $(O11Y_FILE)"
+
+# Os dados entram antes da primeira subida: copiados sobre um LGTM que já
+# rodou, se misturariam com os arquivos que ele criou.
+o11y-import: ## Recria o LGTM com os dados de O11Y_FILE (o11y.tgz); os dados atuais dele são apagados
+	@if [ ! -f "$(O11Y_FILE)" ]; then echo "não achei $(O11Y_FILE): gere com make o11y-export" >&2; exit 1; fi
+	docker compose rm --stop --force lgtm
+	docker compose create lgtm
+	@tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT; \
+	tar -C "$$tmp" -xzf "$(abspath $(O11Y_FILE))"; \
+	docker cp "$$tmp/o11y/." "$$(docker compose ps -aq lgtm):/data/" >/dev/null
+	docker compose start lgtm
+	@echo "LGTM de pé com os dados de $(O11Y_FILE). Nos dashboards, escolha um período que cubra a data deles."
 
 # Tudo em containers (compose.yaml): chaves, banco e atendimentos ficam em
 # volumes, e o token sai do devtools do Compose.
