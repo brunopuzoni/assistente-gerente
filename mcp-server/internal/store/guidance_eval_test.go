@@ -16,7 +16,7 @@ const evalK = 5
 // de 16, abstenção indevida 3 de 41). Um corpus ou uma busca que piore abaixo
 // deles falha a CI, e eles sobem junto com a busca.
 //
-// Sem a cobertura, a abstenção era 5 de 16, e o recall@5 0,881: o filtro
+// Sem a cobertura, a abstenção cai para 5 de 16, com recall@5 0,907: o filtro
 // troca um pouco de recall por não devolver trecho fora do assunto, o que
 // importa mais quando o agente cita o trecho. As abstenções indevidas que
 // sobram são de vocabulário ("quanto tempo demora" contra "prazo",
