@@ -16,7 +16,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 
@@ -102,7 +101,9 @@ func token(args []string, stdout io.Writer, clk clock.Clock) error {
 	keyPath := fs.String("key", ".dev/jwt.key", "chave privada em PEM")
 	sub := fs.String("sub", "", "id do gerente (obrigatório)")
 	role := fs.String("role", auth.RoleGerente, "papel")
-	ttl := fs.Duration("ttl", 30*time.Minute, "validade do token")
+	// O padrão é o teto do servidor: um token mais curto venceria no meio de
+	// uma demo, com a tela ainda aberta.
+	ttl := fs.Duration("ttl", auth.MaxTTL, "validade do token, até 1h")
 	iss := fs.String("iss", auth.DefaultIssuer, "emissor")
 	aud := fs.String("aud", auth.DefaultAudience, "audiência")
 	if err := fs.Parse(args); err != nil {

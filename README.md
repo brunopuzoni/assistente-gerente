@@ -118,7 +118,7 @@ No WSL2, o navegador do Windows abre a primeira página pelo `127.0.0.1`, mas pe
 make ui UI_ADDRESS=$(hostname -I | awk '{print $1}')   # abra http://<esse IP>:8501
 ```
 
-O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 30 minutos e é emitido pelo `devtoken`, um emissor **só para desenvolvimento** que faz o papel do provedor de identidade ([ADR 0003](docs/adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)).
+O `/mcp` exige `Authorization: Bearer $MCP_TOKEN`. O token vale 1 hora, o máximo que o servidor aceita, e é emitido pelo `devtoken`, um emissor **só para desenvolvimento** que faz o papel do provedor de identidade ([ADR 0003](docs/adr/0003-autenticacao-jwt-e-autorizacao-no-servidor.md)).
 
 ### Com Docker
 

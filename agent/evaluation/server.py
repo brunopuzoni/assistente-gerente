@@ -5,7 +5,7 @@ executados. Cada cenário recebe um banco recém-semeado: um cenário que libera
 a transação não pode contaminar o seguinte, e o devdb reset apaga o arquivo,
 então o servidor precisa estar parado durante ele.
 
-O token sai novo a cada subida do servidor: ele vale 30 minutos, e uma
+O token sai novo a cada subida do servidor: ele vale 1 hora, e uma
 execução com um modelo mais lento pode passar disso.
 """
 
